@@ -1,8 +1,9 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 /**
  * End-to-end tests on the BUILT app (dist/, with its service worker and CSP),
- * on an iPhone 17 Pro Max screen and on a PC screen, in Chromium.
+ * on an iPhone 17 Pro Max screen and on a PC screen, in Chromium; the Android specifics
+ * (install in one tap, vibration, small screens) on an emulated Pixel 7 (e2e/android.spec.ts).
  * With TASBIH_WEBKIT=1 (GitHub CI), the iPhone tests also run in WebKit, the
  * engine of Safari: closer to the real iPhone, though still not iOS itself
  * (see README, « Limites »).
@@ -36,13 +37,14 @@ export default defineConfig({
     screenshot: process.env.CI ? 'only-on-failure' : 'off',
   },
   projects: [
-    { name: 'iphone', use: iphone },
-    { name: 'pc', use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
+    { name: 'iphone', use: iphone, testIgnore: /android\.spec\.ts/ },
+    { name: 'pc', use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, testIgnore: /android\.spec\.ts/ },
+    { name: 'android', use: { ...devices['Pixel 7'] }, testMatch: /android\.spec\.ts/ },
     // No automatic screenshot with WebKit: to take one, Playwright inserts a <style>body {}</style>
     // in the page (to sync animations), which the app's CSP rightly refuses — a console error
     // that would fail the test. Playwright also screenshots every context a test closes.
     ...(process.env.TASBIH_WEBKIT === '1'
-      ? [{ name: 'iphone-webkit', use: { ...iphone, browserName: 'webkit' as const, screenshot: 'off' as const } }]
+      ? [{ name: 'iphone-webkit', use: { ...iphone, browserName: 'webkit' as const, screenshot: 'off' as const }, testIgnore: /android\.spec\.ts/ }]
       : []),
   ],
   webServer: {

@@ -108,6 +108,12 @@ a { color: var(--lit); }
 .icon-btn:active { background: var(--hover); color: var(--ink); }
 .icon-btn:disabled { opacity: 0.32; cursor: default; background: transparent; }
 @media (max-width: 400px) { .bar-actions .icon-btn { width: 37px; } }
+/* Small Android phones (360 px and less): the dhikr's name keeps its room. */
+@media (max-width: 380px) {
+  .bar { padding-left: 10px; padding-right: 6px; gap: 4px; }
+  .bar-actions .icon-btn { width: 34px; }
+  .pill { padding: 0 8px 0 12px; gap: 4px; font-size: 14px; }
+}
 .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); margin: 0 6px; flex: none; }
 .sync-dot[data-phase='ok'] { background: var(--lit); }
 .sync-dot[data-phase='syncing'], .sync-dot[data-phase='connecting'] { background: var(--accent); }
@@ -236,6 +242,21 @@ a { color: var(--lit); }
   opacity: 0; transform: translate(-50%, 16px); pointer-events: none; transition: opacity 0.2s, transform 0.2s;
 }
 .toast[data-show='true'] { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- install card (Android, Chrome or Edge on PC) ---------- */
+.install-promo {
+  position: absolute; z-index: 12; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 14px);
+  width: min(92vw, 440px); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 12px; border-radius: 20px;
+  background: var(--glass); border: 1px solid var(--line); box-shadow: 0 14px 36px var(--shadow);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
+  animation: promo-in 0.5s var(--ease-out, ease-out) both;
+}
+@keyframes promo-in { from { opacity: 0; transform: translate(-50%, 24px); } }
+.promo-icon { width: 40px; height: 40px; border-radius: 10px; flex: none; }
+.promo-text { flex: 1; margin: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.promo-text b { font-size: 15px; color: var(--ink); }
+.app[data-focus='true'] .install-promo { display: none; }
 
 /* ---------- sheet ---------- */
 .sheet {

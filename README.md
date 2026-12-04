@@ -43,6 +43,16 @@ Le plus dur est de ne pas perdre le compte, et c'est le rôle de l'app. Elle aju
 
 Astuce : glisse l'icône dans le Dock pour l'avoir toujours sous le pouce.
 
+### Sur Android (Chrome)
+
+L'app installée depuis Chrome est la version Android : icône dans le tiroir d'applications, plein écran, hors ligne, vibration à chaque tasbih, mises à jour automatiques. Pas de Play Store ni de fichier à télécharger.
+
+1. Ouvre **https://salimsh360.github.io/tasbih/** dans **Chrome**.
+2. Touche **Installer** sur la carte « Installer Tasbih » en bas de l'écran. Sinon : menu **⋮** › **Installer l'application** (ou « Ajouter à l'écran d'accueil »). Le même bouton est dans **Réglages › Installer l'application**.
+3. Ouvre Tasbih depuis son icône. Un **appui long sur l'icône** ouvre directement **Progrès** ou **Mes dhikr**.
+
+Samsung Internet : menu ☰ › « Ajouter la page à » › « Écran d'accueil ».
+
 ### Sur PC (Chrome ou Edge)
 
 1. Ouvre **https://salimsh360.github.io/tasbih/**.
@@ -151,7 +161,7 @@ Organisation du code :
 | `src/ui/` | Le DOM : petit assistant `h()`, l'anneau SVG, les panneaux et les vues. |
 | `src/app.ts` | L'application : l'état et les événements (toucher, clavier, retour au premier plan). |
 | `tests/` | Tests unitaires (Vitest). |
-| `e2e/` | Tests de bout en bout (Playwright) : iPhone (440 × 956) et PC. En CI, l'iPhone est aussi testé avec **WebKit**, le moteur de Safari. |
+| `e2e/` | Tests de bout en bout (Playwright) : iPhone (440 × 956), PC, et Android (Pixel 7 et petit écran de 360 px, `e2e/android.spec.ts`). En CI, l'iPhone est aussi testé avec **WebKit**, le moteur de Safari. |
 | `scripts/` | Vérification, version claude.ai et génération des icônes. |
 
 ### Commandes
@@ -165,6 +175,7 @@ npm run verify                 # vérification complète : types, unitaires, con
 node scripts/verify.mjs --fast # types et unitaires seulement
 npm run build                  # dist/ (site) et dist-artifact/index.html (version claude.ai)
 npm run icons                  # régénère les icônes et les écrans de lancement
+node scripts/screenshots.mjs   # captures de la fenêtre d'installation Android (après npm run build)
 ```
 
 L'app est publiée sur **GitHub Pages** : https://salimsh360.github.io/tasbih/. Le workflow `.github/workflows/pages.yml` construit `dist/` et le publie à chaque envoi sur `main`, après la vérification complète.

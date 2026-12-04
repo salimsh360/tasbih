@@ -845,7 +845,11 @@ export function openSettings(app: TasbihApp): void {
             { class: 'nav-list' },
             navRow('cloud', 'Synchroniser iPhone et PC', syncSummary(app), () => openSync(app, true), 'open-sync'),
             navRow('download', 'Sauvegarde', storageSummary(app), () => openBackup(app, true), 'open-backup'),
-            app.target === 'pwa' && !app.isInstalled() ? navRow('share', 'Installer l’application', 'Sur l’écran d’accueil de l’iPhone, ou comme application sur PC.', () => openInstall(app), 'open-install') : null,
+            app.target === 'pwa' && !app.isInstalled()
+              ? app.canInstallNow()
+                ? navRow('download', 'Installer l’application', 'En un appui : icône sur l’écran d’accueil, plein écran, hors ligne.', () => void app.installNow(), 'install-now')
+                : navRow('share', 'Installer l’application', 'Sur l’écran d’accueil (iPhone, Android), ou comme application sur PC.', () => openInstall(app), 'open-install')
+              : null,
           ),
           app.desktopInstall
             ? button(app.desktopInstall.state === 'installed' ? 'Ouvrir l’application de bureau' : 'Installer comme application de bureau', () => {
@@ -1118,6 +1122,17 @@ function openInstall(app: TasbihApp): void {
               h('li', null, 'Ouvre Tasbih depuis son icône : plein écran, hors ligne, et données gardées durablement.'),
             ),
             h('p', { class: 'small muted' }, 'Astuce : glisse l’icône Tasbih dans le Dock pour l’avoir toujours sous le pouce.'),
+          ),
+          section(
+            'Android (Chrome)',
+            h(
+              'ol',
+              { class: 'steps' },
+              h('li', null, 'Touche le menu ⋮ en haut à droite.'),
+              h('li', null, 'Choisis « Installer l’application » (ou « Ajouter à l’écran d’accueil »), puis « Installer ».'),
+              h('li', null, 'Ouvre Tasbih depuis son icône : plein écran, hors ligne, avec la vibration à chaque tasbih.'),
+            ),
+            h('p', { class: 'small muted' }, 'Samsung Internet : menu ☰ › « Ajouter la page à » › « Écran d’accueil ». Astuce : un appui long sur l’icône ouvre directement Progrès ou Mes dhikr.'),
           ),
           section(
             'PC (Chrome ou Edge)',

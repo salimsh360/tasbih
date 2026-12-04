@@ -38,7 +38,7 @@ import { computePlan, type Plan } from './core/plan';
 import { sanitizeSettings, type Settings } from './core/settings';
 import { bestHours, estimatedPace, measuredPace, streakOf, summarize, type Streak, type Summary } from './core/stats';
 import { connectClaudeDb, ClaudeDbSync, claudeRuntime } from './platform/claude-db';
-import { BUILD, copyLater, deviceLabel, isStandalone, PUBLIC_URL, reloadPage, saveFile, shareLink } from './platform/device';
+import { BUILD, canOfferInstall, copyLater, deviceLabel, isStandalone, offerInstall, onInstallChange, PUBLIC_URL, reloadPage, saveFile, shareLink } from './platform/device';
 import { Haptics, ScreenAwake, Sounds } from './platform/feedback';
 import { KEYS, type LoadSource, type LocalStore } from './platform/storage';
 import { GistSync, type GistConfig, type SyncEngine, type SyncStatus } from './platform/sync';
@@ -203,7 +203,8 @@ export class TasbihApp {
       this.ui.hint.textContent = this.hintText();
     }
     let told = false;
-    if (liveDhikrs(this.ledger).length > 0) {
+    const welcome = liveDhikrs(this.ledger).length === 0;
+    if (!welcome) {
       if (!this.settings.onboarded) this.updateSettings({ onboarded: true });
       told = this.addDefaults();
     } else if (!this.sheet.isOpen) {
@@ -211,6 +212,39 @@ export class TasbihApp {
       told = true;
     }
     this.noteVersion(!told);
+    this.renderInstallPromo();
+    // A shortcut of the icon (not on the very first opening: the welcome comes first).
+    if (!welcome) this.openFromLink();
+  }
+
+  /** Shortcuts of the installed app (long press on its icon): ?ouvrir=progres, ?ouvrir=dhikr. */
+  private openFromLink(): void {
+    const want = new URLSearchParams(location.search).get('ouvrir');
+    if (!want) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    if (want === 'progres') openProgress(this);
+    else if (want === 'dhikr') openDhikrList(this);
+  }
+
+  /** The browser can install the app in one tap (Android, Chrome or Edge on PC). */
+  canInstallNow(): boolean {
+    return this.target === 'pwa' && canOfferInstall() && !isStandalone();
+  }
+
+  /** Opens the browser's install dialog; call straight from the tap. */
+  async installNow(): Promise<void> {
+    const result = await offerInstall();
+    if (result === 'dismissed') this.store.writeJSON(KEYS.installLater, this.clock());
+    this.renderInstallPromo();
+    this.sheet.refresh('settings');
+    if (result === 'accepted') this.toast('Tasbih s’installe : tu le trouveras sur ton écran d’accueil.', 5000);
+  }
+
+  /** The install card: offered by the browser, not installed, not put off in the last 7 days. */
+  private renderInstallPromo(): void {
+    const later = this.store.readJSON(KEYS.installLater);
+    const putOff = typeof later === 'number' && this.clock() - later < 7 * 86_400_000;
+    this.ui.promo.hidden = !(this.dataReady && this.canInstallNow() && !putOff);
   }
 
   /** First opening of a new version on this device: says so, with its number. */
@@ -291,10 +325,22 @@ export class TasbihApp {
     const focusExit = h('button', { class: 'focus-exit', type: 'button', 'aria-label': 'Quitter le mode concentration' }, icon('close', 20));
     const side = h('aside', { class: 'side', id: 'side', 'aria-label': 'Progrès' });
     const toast = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' });
+    // Android, Chrome on PC: « install Tasbih » in one tap, when the browser offers it.
+    const promoInstall = h('button', { class: 'btn primary small', type: 'button', id: 'promo-install' }, 'Installer');
+    const promoLater = h('button', { class: 'icon-btn', type: 'button', id: 'promo-later', 'aria-label': 'Plus tard' }, icon('close', 18));
+    const promo = h(
+      'div',
+      { class: 'install-promo', id: 'install-promo', role: 'region', 'aria-label': 'Installer Tasbih', hidden: true },
+      // The app's icon (the site only: the claude.ai version has no such file, and no install card).
+      this.target === 'pwa' ? h('img', { class: 'promo-icon', src: './icons/icon-192.png', alt: '', width: 40, height: 40 }) : null,
+      h('p', { class: 'promo-text' }, h('b', null, 'Installer Tasbih'), h('span', null, 'Sur l’écran d’accueil : plein écran, hors ligne.')),
+      promoInstall,
+      promoLater,
+    );
     const live = h('div', { class: 'sr-only', 'aria-live': 'polite' });
-    const appEl = h('div', { class: 'app' }, header, tap, side, focusExit, toast, live);
+    const appEl = h('div', { class: 'app' }, header, tap, side, focusExit, toast, promo, live);
     this.root.replaceChildren(appEl);
-    return { appEl, header, dhikrBtn, syncDot, seanceBtn, undoBtn, focusBtn, statsBtn, settingsBtn, tap, hapticInput, ar, meaning, count, round, aura, goalBar, goalFill, goalText, todayText, hint, sessionText, ripples, focusExit, side, toast, live };
+    return { appEl, header, dhikrBtn, syncDot, seanceBtn, undoBtn, focusBtn, statsBtn, settingsBtn, tap, hapticInput, ar, meaning, count, round, aura, goalBar, goalFill, goalText, todayText, hint, sessionText, ripples, focusExit, side, toast, promo, promoInstall, promoLater, live };
   }
 
   private bindEvents(): void {
@@ -345,6 +391,16 @@ export class TasbihApp {
     headerAction(ui.settingsBtn, () => openSettings(this));
     headerAction(ui.dhikrBtn, () => openDhikrList(this));
     on(ui.focusExit, 'click', () => this.setFocus(false));
+    on(ui.promoInstall, 'click', () => void this.installNow());
+    on(ui.promoLater, 'click', () => {
+      this.store.writeJSON(KEYS.installLater, this.clock());
+      this.renderInstallPromo();
+    });
+    onInstallChange((installed) => {
+      if (installed) this.toast('Tasbih est installé : ouvre-le depuis ton écran d’accueil.', 5000);
+      this.renderInstallPromo();
+      this.sheet.refresh('settings');
+    });
 
     on(document, 'keydown', (e) => this.onKey(e));
     on(document, 'visibilitychange', () => {

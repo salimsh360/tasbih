@@ -3,7 +3,7 @@
  * optional GitHub sync) and as a claude.ai artifact (sync through the Claude account).
  */
 import { TasbihApp, type Target } from './app';
-import { isStandalone, registerServiceWorker, requestPersistence } from './platform/device';
+import { isStandalone, registerServiceWorker, requestPersistence, watchInstallOffer } from './platform/device';
 import { browserKV, LocalStore, type LockManagerLike } from './platform/storage';
 
 const target: Target = (globalThis as { TASBIH_TARGET?: string }).TASBIH_TARGET === 'artifact' ? 'artifact' : 'pwa';
@@ -12,7 +12,10 @@ const root = document.getElementById('app');
 async function start(root: HTMLElement): Promise<void> {
   let app: TasbihApp | null = null;
   // Registered first: the offline copy must never depend on what follows.
-  if (target === 'pwa') registerServiceWorker((version) => app?.onUpdateReady(version));
+  if (target === 'pwa') {
+    registerServiceWorker((version) => app?.onUpdateReady(version));
+    watchInstallOffer();
+  }
   const store = new LocalStore(browserKV());
   store.renewIfRestoring();
   // One device id per open window of the app (see LocalStore.claimReplica).

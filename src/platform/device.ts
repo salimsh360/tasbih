@@ -17,6 +17,55 @@ export function isStandalone(): boolean {
   return iosStandalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
 }
 
+/**
+ * Chrome, Edge, Samsung Internet (Android, PC): the browser's own « install this app » dialog.
+ * Its offer is kept for the app's button (in place of the browser's banner), usable once.
+ */
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+let installOffer: InstallPromptEvent | null = null;
+const installListeners = new Set<(installed: boolean) => void>();
+
+/** To call at once on start: the offer can come before the app is built. */
+export function watchInstallOffer(): void {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installOffer = e as InstallPromptEvent;
+    for (const f of installListeners) f(false);
+  });
+  window.addEventListener('appinstalled', () => {
+    installOffer = null;
+    for (const f of installListeners) f(true);
+  });
+}
+
+export function canOfferInstall(): boolean {
+  return installOffer !== null;
+}
+
+export function onInstallChange(f: (installed: boolean) => void): void {
+  installListeners.add(f);
+}
+
+/** Opens the browser's install dialog (call it straight from the tap). */
+export async function offerInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
+  const offer = installOffer;
+  if (!offer) return 'unavailable';
+  installOffer = null;
+  try {
+    await offer.prompt();
+    return (await offer.userChoice).outcome;
+  } catch {
+    return 'unavailable';
+  }
+}
+
+export function isAndroid(): boolean {
+  return /Android/.test(navigator.userAgent);
+}
+
 export function isTouchDevice(): boolean {
   return matchMedia('(pointer: coarse)').matches;
 }

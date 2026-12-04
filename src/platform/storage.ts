@@ -72,6 +72,8 @@ export const KEYS = {
   seance: 'tasbih.v1.seance',
   /** The last version of the app opened on this device (to say « Tasbih est à jour »). */
   version: 'tasbih.v1.version',
+  /** When « Plus tard » was chosen on the install card (it then waits a week). */
+  installLater: 'tasbih.v1.install.later',
 } as const;
 
 /** The part of the Web Locks API used here. */

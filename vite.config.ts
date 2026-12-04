@@ -58,8 +58,9 @@ function serviceWorker(): Plugin {
       const publicDir = join(root, 'public');
       for (const file of listFiles(publicDir).sort()) {
         const rel = relative(publicDir, file).split(sep).join('/');
-        // Icons and launch images are read by the system when the app is installed, not by the page.
-        if (rel === 'sw.js' || rel.endsWith('.txt') || (rel.endsWith('.png') && rel !== 'icons/icon-192.png')) continue;
+        // Icons, launch images and the install dialog's screenshots are read by the system when the
+        // app is installed, not by the page.
+        if (rel === 'sw.js' || rel.endsWith('.txt') || rel.startsWith('screenshots/') || (rel.endsWith('.png') && rel !== 'icons/icon-192.png')) continue;
         assets.add(`./${rel}`);
         hash.update(rel);
         hash.update(readFileSync(file));
