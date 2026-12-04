@@ -49,6 +49,9 @@ LAYOUT: one column on the phone (text, ring, goal); on a PC the progress panel s
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; background: var(--bg); }
+/* Two quick taps never zoom (iOS zooms on a double tap wherever it is allowed: the top bar,
+   the screen edges, the sheets). Pinch-zoom stays possible outside the counting zone. */
+html { touch-action: manipulation; }
 body {
   color: var(--ink);
   font: 16px/1.5 var(--ui);
@@ -217,7 +220,7 @@ a { color: var(--lit); }
 .sheet-back { margin-left: -10px; }
 .sheet-back .icon { transform: rotate(90deg); }
 .sheet-title { flex: 1; margin: 0; font-size: 18px; font-weight: 650; }
-.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 6px 18px 28px; -webkit-overflow-scrolling: touch; }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 6px 18px 28px; -webkit-overflow-scrolling: touch; touch-action: manipulation; }
 @media (min-width: 720px) {
   .sheet { inset: 0; margin: auto; width: min(580px, 92vw); height: fit-content; }
   .sheet-inner { border-radius: 22px; max-height: 88vh; }
@@ -241,6 +244,8 @@ a { color: var(--lit); }
 .input:focus { outline: 2px solid var(--lit); outline-offset: 0; }
 .ar-input { font-family: var(--ar); font-size: 24px; line-height: 1.7; resize: vertical; }
 .input.code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 13px; resize: vertical; }
+/* Below 16 px, iOS zooms the page when the field gets the focus. */
+@media (pointer: coarse) { .input.code { font-size: 16px; } }
 .range { width: 100%; accent-color: var(--lit); min-height: 44px; }
 
 .btn {
