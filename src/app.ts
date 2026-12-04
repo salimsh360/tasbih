@@ -38,7 +38,7 @@ import { computePlan, type Plan } from './core/plan';
 import { sanitizeSettings, type Settings } from './core/settings';
 import { bestHours, estimatedPace, measuredPace, streakOf, summarize, type Streak, type Summary } from './core/stats';
 import { connectClaudeDb, ClaudeDbSync, claudeRuntime } from './platform/claude-db';
-import { copyLater, deviceLabel, isStandalone, saveFile } from './platform/device';
+import { copyLater, deviceLabel, isStandalone, PUBLIC_URL, saveFile, shareLink } from './platform/device';
 import { Haptics, ScreenAwake, Sounds } from './platform/feedback';
 import { KEYS, type LoadSource, type LocalStore } from './platform/storage';
 import { GistSync, type GistConfig, type SyncEngine, type SyncStatus } from './platform/sync';
@@ -623,6 +623,16 @@ export class TasbihApp {
       return result === 'shared' ? 'Sauvegarde partagée.' : `Sauvegarde téléchargée (${name}).`;
     }
     return result === 'cancelled' ? 'Export annulé.' : failed;
+  }
+
+  /** The address to give to others: this site when served over HTTPS, otherwise the public one. */
+  shareUrl(): string {
+    return this.target === 'pwa' && location.protocol === 'https:' ? new URL('./', location.href).href : PUBLIC_URL;
+  }
+
+  /** Call straight from the tap (no `await` before). Only the link is shared, never any counter. */
+  shareApp(): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {
+    return shareLink({ title: 'Tasbih', text: frenchSpacing('Tasbih : compteur de dhikr pour iPhone et PC, hors ligne et sans compte.'), url: this.shareUrl() });
   }
 
   /** Call straight from the tap (no `await` before): see `copyLater`. */

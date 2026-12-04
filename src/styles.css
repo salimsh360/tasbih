@@ -316,6 +316,7 @@ a { color: var(--lit); }
 .preset-fr { font-size: 13px; color: var(--muted); }
 .preset.is-present { border-style: dashed; }
 .preset-note { font-size: 12px; color: var(--muted); }
+.share-url { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; color: var(--muted); }
 .plan-hint { margin: 10px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-size: 14px; color: var(--ink2); }
 .helper { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; font-size: 14px; }
 .helper .input { width: 84px; min-height: 40px; }

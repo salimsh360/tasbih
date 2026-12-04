@@ -60,6 +60,12 @@ Astuce : glisse l'icône dans le Dock pour l'avoir toujours sous le pouce.
 
 Une pédale USB ou une télécommande de présentation qui envoie Espace ou → compte aussi.
 
+### Partager l'app
+
+Envoie simplement le lien **https://salimsh360.github.io/tasbih/**. Dans l'app, **Réglages › Partager › Partager Tasbih** ouvre la feuille de partage de l'iPhone (Messages, WhatsApp, AirDrop…) ; sur PC, le lien est copié.
+
+Chacun a ses propres compteurs, sur son propre appareil : seul le lien est partagé, jamais tes tasbih.
+
 ### Version claude.ai (sans installation)
 
 La même app existe en **page claude.ai**, un seul fichier construit par `npm run build`. Ouvre cette page avec le même compte Claude sur l'iPhone (app Claude) et sur le PC. Les comptes s'y synchronisent tout seuls.

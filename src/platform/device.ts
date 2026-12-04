@@ -119,6 +119,27 @@ export async function copyLater(text: Promise<string>): Promise<boolean> {
   return copyText(await text);
 }
 
+/** The public address of the app (GitHub Pages): what is shared from the claude.ai version. */
+export const PUBLIC_URL = 'https://salimsh360.github.io/tasbih/';
+
+/**
+ * Shares a link: the system's share sheet on phones (Messages, WhatsApp, AirDrop…), the
+ * clipboard on PC. Call it straight from the tap (no `await` before), like the other ones.
+ */
+export async function shareLink(data: { title: string; text: string; url: string }): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.share && matchMedia('(pointer: coarse)').matches && (!nav.canShare || nav.canShare(data))) {
+    try {
+      await nav.share(data);
+      return 'shared';
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+      /* refused (sandboxed frame…): the link is copied instead */
+    }
+  }
+  return (await copyText(data.url)) ? 'copied' : 'failed';
+}
+
 /**
  * Saves a file: share sheet on iPhone (Enregistrer dans Fichiers, AirDrop…),
  * download elsewhere. Returns false if neither is allowed (sandboxed frame).

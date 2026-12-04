@@ -873,6 +873,17 @@ export function openSettings(app: TasbihApp): void {
             )
           : null,
         section(
+          'Partager',
+          h('p', { class: 'small muted' }, 'Envoie le lien de Tasbih à tes proches. Chacun a ses propres compteurs : rien des tiens n’est partagé.'),
+          button('Partager Tasbih', () => {
+            void app.shareApp().then((result) => {
+              if (result === 'copied') app.toast('Lien copié : colle-le dans un message.');
+              else if (result === 'failed') app.toast(`Le lien : ${app.shareUrl()}`, 6000);
+            });
+          }, { icon: 'share', variant: 'ghost', id: 'share-app' }),
+          h('p', { class: 'small share-url', id: 'share-url' }, app.shareUrl()),
+        ),
+        section(
           'À propos',
           h('p', { class: 'small muted' }, 'Tasbih fonctionne hors ligne. Aucune donnée ne quitte l’appareil, sauf si tu actives la synchronisation. Police arabe : Amiri (licence SIL OFL 1.1).'),
           app.updateReady ? button('Recharger pour la nouvelle version', () => location.reload(), { icon: 'refresh', variant: 'ghost' }) : null,
