@@ -8,6 +8,8 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
 const weekdayShort = new Intl.DateTimeFormat('fr-FR', { weekday: 'narrow', timeZone: 'UTC' });
 
 const NBSP = ' ';
+/** What Intl puts between groups of digits in French (1 000). */
+const NARROW_NBSP = ' ';
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
 export function fmtInt(n: number): string {
@@ -35,10 +37,14 @@ export function fmtDuration(minutes: number): string {
 /** Same, for a figure in a small card: 0.4 → "< 1 min". */
 /**
  * French typography: never a line break right after « or right before », :, ;, ? or !
- * (a lone "»" or "?" at the start of a line). The spaces there become non-breaking.
+ * (a lone "»" or "?" at the start of a line), nor inside a number written « 1 000 ».
+ * The spaces there become non-breaking.
  */
 export function frenchSpacing(text: string): string {
-  return text.replace(/« /g, `«${NBSP}`).replace(/ ([»:;?!])/g, `${NBSP}$1`);
+  return text
+    .replace(/« /g, `«${NBSP}`)
+    .replace(/ ([»:;?!])/g, `${NBSP}$1`)
+    .replace(/(\d) (?=\d{3}(?!\d))/g, `$1${NARROW_NBSP}`);
 }
 
 const versionDate = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });

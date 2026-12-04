@@ -19,6 +19,8 @@ export class BeadRing {
   private readonly halo: SVGCircleElement;
   private readonly imam: SVGGElement;
   private readonly wave: SVGCircleElement;
+  private readonly sweep: SVGCircleElement;
+  private readonly ping: SVGCircleElement;
   private beads: SVGCircleElement[] = [];
   private n = 0;
   private lit = -1;
@@ -44,6 +46,10 @@ export class BeadRing {
     this.halo = s('circle', { class: 'halo', r: 0, cx: C, cy: C - R });
     this.beadLayer = s('g', { class: 'beads' });
     this.wave = s('circle', { class: 'wave', cx: C, cy: C, r: R });
+    // A spark of light that runs once around the string at the end of a round.
+    this.sweep = s('circle', { class: 'sweep', cx: C, cy: C, r: R, pathLength: 100, transform: `rotate(-90 ${C} ${C})` });
+    // A ring that spreads from the bead that just lit up.
+    this.ping = s('circle', { class: 'ping', cx: C, cy: C - R, r: 10 });
     this.imam = s(
       'g',
       { class: 'imam' },
@@ -59,6 +65,8 @@ export class BeadRing {
       this.arcLayer,
       this.halo,
       this.beadLayer,
+      this.ping,
+      this.sweep,
       this.imam,
     );
   }
@@ -84,6 +92,23 @@ export class BeadRing {
       this.beadLayer.append(bead);
     }
     this.halo.setAttribute('r', String(round(r * 2.4)));
+    this.ping.setAttribute('r', String(round(r)));
+    this.assemble();
+  }
+
+  /** The string forms bead after bead, from the imam around (app opening, another dhikr). */
+  private assemble(): void {
+    if (!canAnimate(this.el)) return;
+    const step = Math.min(18, 650 / Math.max(1, this.n));
+    this.beads.forEach((bead, i) => {
+      bead.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], {
+        duration: 460,
+        delay: 120 + i * step,
+        easing: SPRING,
+        fill: 'backwards',
+      });
+    });
+    this.imam.animate([{ transform: 'translateY(-14px) scale(0.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 620, easing: SPRING, fill: 'backwards' });
   }
 
   /** Lights `count` beads of the current round (0…n). */
@@ -99,8 +124,10 @@ export class BeadRing {
         this.beads[i]!.setAttribute('class', i < next - 1 ? 'b on' : i === next - 1 ? 'b on cur' : 'b');
       }
     }
+    const single = next === this.lit + 1;
     this.lit = next;
     const cur = this.beads[next - 1];
+    if (cur && single) this.pingAt(cur);
     if (cur) {
       this.halo.setAttribute('cx', cur.getAttribute('cx') ?? String(C));
       this.halo.setAttribute('cy', cur.getAttribute('cy') ?? String(C - R));
@@ -108,6 +135,13 @@ export class BeadRing {
     } else {
       this.halo.style.opacity = '0';
     }
+  }
+
+  private pingAt(bead: SVGCircleElement): void {
+    if (!canAnimate(this.el)) return;
+    this.ping.setAttribute('cx', bead.getAttribute('cx') ?? String(C));
+    this.ping.setAttribute('cy', bead.getAttribute('cy') ?? String(C - R));
+    this.ping.animate([{ opacity: 0.85, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(2.9)' }], { duration: 560, easing: EASE_OUT });
   }
 
   /** Arc mode: 0…1 */
@@ -122,6 +156,15 @@ export class BeadRing {
     this.beadLayer.animate([{ opacity: 1 }, { opacity: 0.25 }, { opacity: 1 }], { duration: 650, easing: 'ease-in-out' });
     this.imam.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 650, easing: 'ease-out' });
     this.wave.animate([{ opacity: 0.9, transform: 'scale(0.94)' }, { opacity: 0, transform: 'scale(1.14)' }], { duration: 950, easing: EASE_OUT });
+    this.sweep.animate(
+      [
+        { strokeDashoffset: '0', opacity: 0 },
+        { strokeDashoffset: '-12', opacity: 1, offset: 0.12 },
+        { strokeDashoffset: '-88', opacity: 1, offset: 0.88 },
+        { strokeDashoffset: '-100', opacity: 0 },
+      ],
+      { duration: 1100, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' },
+    );
   }
 
   /** 1 000, or the goal: sparks leave the imam bead. */
@@ -163,6 +206,7 @@ export class BeadRing {
 }
 
 const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const SPRING = 'cubic-bezier(0.3, 1.5, 0.5, 1)';
 
 function canAnimate(el: Element): boolean {
   return !prefersReducedMotion() && typeof el.animate === 'function';

@@ -162,7 +162,12 @@ describe('typographie française', () => {
   it('« » : ; ? ! jamais seuls en début de ligne (espaces insécables)', () => {
     expect(frenchSpacing('prêts dans « Mes dhikr ».')).toBe(`prêts dans «${NB}Mes dhikr${NB}».`);
     expect(frenchSpacing('Recommencer à zéro ?')).toBe(`Recommencer à zéro${NB}?`);
-    expect(frenchSpacing('Pour finir le jeudi 11 février : 1 000 aujourd’hui ; bravo !')).toBe(`Pour finir le jeudi 11 février${NB}: 1 000 aujourd’hui${NB}; bravo${NB}!`);
+    expect(frenchSpacing('Pour finir le jeudi 11 février : 1 000 aujourd’hui ; bravo !')).toBe(`Pour finir le jeudi 11 février${NB}: 1\u202f000 aujourd’hui${NB}; bravo${NB}!`);
+  });
+  it('un nombre écrit « 1 000 » ne se coupe pas', () => {
+    expect(frenchSpacing('Signal à chaque tour et tous les 1 000')).toBe('Signal à chaque tour et tous les 1\u202f000');
+    expect(frenchSpacing('70 000 tasbih en 100 jours')).toBe('70\u202f000 tasbih en 100 jours');
+    expect(frenchSpacing('tour 1 · 21/33 · 12 345 678')).toBe('tour 1 · 21/33 · 12\u202f345\u202f678');
   });
   it('ne touche à rien d’autre, et une deuxième fois ne change rien', () => {
     expect(frenchSpacing('https://salimsh360.github.io/tasbih/ · 12/33')).toBe('https://salimsh360.github.io/tasbih/ · 12/33');

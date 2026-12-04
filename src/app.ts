@@ -45,6 +45,8 @@ import { GistSync, type GistConfig, type SyncEngine, type SyncStatus } from './p
 import { decodeAny, encodeCode, toExportFile } from './platform/transfer';
 import { h, on, prefersReducedMotion } from './ui/dom';
 import { icon } from './ui/icons';
+import { confetti } from './ui/effects';
+import { Odometer } from './ui/odometer';
 import { BeadRing } from './ui/ring';
 import { Sheet } from './ui/sheet';
 import { openCelebration, openDhikrList, openProgress, openSettings, openWelcome, renderProgress } from './ui/views';
@@ -136,6 +138,10 @@ export class TasbihApp {
   private lastBackupAt: number;
   private readonly ring = new BeadRing();
   private readonly ui: ReturnType<TasbihApp['buildUi']>;
+  private readonly odometer: Odometer;
+  /** How the next change of the big number moves (a tasbih rolls up, an undo or ↺ rolls down). */
+  private countMotion: 'up' | 'down' | 'none' = 'none';
+  private lastRound = -1;
   private readonly wide = matchMedia('(min-width: 1024px)');
 
   constructor(
@@ -159,6 +165,7 @@ export class TasbihApp {
     }
 
     this.ui = this.buildUi();
+    this.odometer = new Odometer(this.ui.count);
     this.haptics = new Haptics(this.ui.hapticInput);
     this.sheet = new Sheet(this.root, () => this.afterSheetClose());
     this.applySettings();
@@ -259,7 +266,9 @@ export class TasbihApp {
     const meaning = h('p', { class: 'meaning' });
     const count = h('output', { class: 'count', id: 'count', 'aria-live': 'off' }, '0');
     const round = h('span', { class: 'round', id: 'round' });
-    const ringWrap = h('div', { class: 'ring-wrap' }, this.ring.el, h('div', { class: 'count-box' }, count, round));
+    // A soft light behind the string (it brightens at each tasbih) and a disc under the number.
+    const aura = h('div', { class: 'aura', 'aria-hidden': 'true' });
+    const ringWrap = h('div', { class: 'ring-wrap' }, aura, h('div', { class: 'disc', 'aria-hidden': 'true' }), this.ring.el, h('div', { class: 'count-box' }, count, round));
     const goalFill = h('span', { class: 'goal-fill' });
     const goalBar = h('div', { class: 'goal-bar', role: 'progressbar', 'aria-label': 'Progression vers l’objectif', 'aria-valuemin': 0, 'aria-valuemax': 100 }, goalFill);
     const goalText = h('p', { class: 'goal-text', id: 'goal-text' });
@@ -283,7 +292,7 @@ export class TasbihApp {
     const live = h('div', { class: 'sr-only', 'aria-live': 'polite' });
     const appEl = h('div', { class: 'app' }, header, tap, side, focusExit, toast, live);
     this.root.replaceChildren(appEl);
-    return { appEl, header, dhikrBtn, syncDot, seanceBtn, undoBtn, focusBtn, statsBtn, settingsBtn, tap, hapticInput, ar, meaning, count, round, goalBar, goalFill, goalText, todayText, hint, sessionText, ripples, focusExit, side, toast, live };
+    return { appEl, header, dhikrBtn, syncDot, seanceBtn, undoBtn, focusBtn, statsBtn, settingsBtn, tap, hapticInput, ar, meaning, count, round, aura, goalBar, goalFill, goalText, todayText, hint, sessionText, ripples, focusExit, side, toast, live };
   }
 
   private bindEvents(): void {
@@ -445,6 +454,7 @@ export class TasbihApp {
     }
     this.awake.poke();
     this.renderCounts(true);
+    this.motion(this.ui.aura, [{ opacity: 0.95, transform: 'scale(1.06)' }, { opacity: 0.5, transform: 'none' }], 700);
     if (roundDone) {
       this.ring.pulse();
       this.announce(`Tour terminé : ${this.num(s)}`);
@@ -453,7 +463,10 @@ export class TasbihApp {
       this.toast(`Palier : ${this.num(t)}`);
       this.ring.burst();
     }
-    if (goalReached) setTimeout(() => openCelebration(this), 450);
+    if (goalReached) {
+      confetti(this.ui.appEl);
+      setTimeout(() => openCelebration(this), 450);
+    }
     this.changed();
     return true;
   }
@@ -480,8 +493,8 @@ export class TasbihApp {
     this.lastTapStamp = Number.NEGATIVE_INFINITY;
     if (this.session.count > 0) this.session.count -= 1;
     this.recompute();
+    this.countMotion = 'down';
     this.renderCounts(false);
-    this.motion(this.ui.count, [{ transform: 'translateY(-14%)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], 320);
     this.motion(this.ui.undoBtn.querySelector('svg'), [{ transform: 'none' }, { transform: 'translateX(-4px) rotate(-12deg)' }, { transform: 'none' }], 420);
     this.toast(`Annulé. Total : ${this.num(this.total)}`);
     this.announce(`Annulé, total ${this.num(this.total)}`);
@@ -498,10 +511,10 @@ export class TasbihApp {
     this.seance = Object.create(null) as Record<string, number>;
     this.session = { start: 0, last: 0, count: 0 };
     this.store.saveSeance(this.seance);
+    this.countMotion = 'down';
     this.renderCounts(false);
     // The lit beads go out back toward the imam, the 0 rolls in, the ↺ icon turns.
     if (def && def.cycle > 0 && before > 0) this.ring.unwind(before % def.cycle === 0 ? def.cycle : before % def.cycle);
-    this.motion(this.ui.count, [{ transform: 'translateY(45%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 480);
     this.motion(this.ui.seanceBtn.querySelector('svg'), [{ transform: 'none' }, { transform: 'rotate(-360deg)' }], 620);
     const total = this.active ? ` Total : ${this.num(this.total)}, il continue.` : '';
     this.toast(`Compteur remis à 0${before > 0 ? ` (il était à ${this.num(before)})` : ''}.${total}`);
@@ -546,9 +559,9 @@ export class TasbihApp {
     this.updateSettings({ activeId: id });
     if (changed) {
       // The new dhikr comes in softly: its words, then its counter.
-      const rise = [{ transform: 'translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }];
-      this.motion(this.ui.ar.parentElement, rise, 420);
-      this.motion(this.ui.count.parentElement, rise, 480, 60);
+      const slide = [{ transform: 'translateX(28px)', opacity: 0 }, { transform: 'none', opacity: 1 }];
+      this.motion(this.ui.ar.parentElement, slide, 460);
+      this.motion(this.ui.count.parentElement, slide, 520, 70);
     }
   }
 
@@ -954,7 +967,7 @@ export class TasbihApp {
     const def = this.active;
     const ui = this.ui;
     if (!def || !this.plan) {
-      ui.count.textContent = this.num(0);
+      this.odometer.set(this.num(0));
       ui.round.textContent = '';
       ui.goalText.textContent = '';
       ui.todayText.textContent = '';
@@ -965,12 +978,16 @@ export class TasbihApp {
     // The big number is the counter of this séance (↺ puts it back to 0, like a hand counter);
     // the total toward the goal is the line under the ring, and it never goes back.
     const s = this.seance[def.id] ?? 0;
-    ui.count.textContent = this.num(s);
+    this.odometer.set(this.num(s), fromTap ? 'up' : this.countMotion);
+    this.countMotion = 'none';
     if (def.cycle > 0) {
       const complete = s > 0 && s % def.cycle === 0;
       const pos = complete ? def.cycle : s % def.cycle;
       const round = complete ? s / def.cycle : Math.floor(s / def.cycle) + 1;
       ui.round.textContent = `tour ${this.num(round)} · ${this.num(pos)}/${this.num(def.cycle)}`;
+      // A new round: its badge jumps.
+      if (fromTap && round !== this.lastRound && this.lastRound !== -1) this.motion(ui.round, [{ transform: 'scale(1.28)' }, { transform: 'none' }], 480);
+      this.lastRound = round;
       this.ring.show(pos);
       this.ring.setArc(pos / def.cycle);
     } else {
@@ -1009,7 +1026,6 @@ export class TasbihApp {
     ui.seanceBtn.disabled = Object.keys(this.seance).every((k) => !this.seance[k]);
     if (fromTap) {
       ui.appEl.dataset.started = 'true';
-      if (!prefersReducedMotion()) ui.count.animate?.([{ transform: 'scale(1.07)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
       this.renderSideSoon();
     }
   }
