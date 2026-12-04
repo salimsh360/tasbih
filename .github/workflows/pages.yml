@@ -29,6 +29,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # Whole history: the version shown in the app is 1.<number of commits>.
+          fetch-depth: 0
 
       - name: Node (version lue dans .nvmrc)
         uses: actions/setup-node@v7

@@ -1,7 +1,8 @@
 /** Content of the sheets: welcome, dhikr list and editor, progress, settings, backup, sync. */
+import { BUILD } from '../platform/device';
 import type { ProgressModel, TasbihApp } from '../app';
 import { addDays, dayKeyOf, diffDays, isDayKey, type DayKey } from '../core/dates';
-import { fmtDay, fmtDuration, fmtDurationShort, fmtHourRange, fmtPace, fmtPercent, fmtShortDay, fmtWeekdayLetter, frenchSpacing, plural } from '../core/format';
+import { fmtDay, fmtDuration, fmtDurationShort, fmtHourRange, fmtPace, fmtPercent, fmtShortDay, fmtWeekdayLetter, frenchSpacing, plural, versionLabel } from '../core/format';
 import { type DhikrDef, type DhikrInput } from '../core/ledger';
 import { computePlan, daysForMinutes } from '../core/plan';
 import { CYCLE_CHOICES, GOAL_CHOICES, PRESETS, type Preset } from '../core/presets';
@@ -885,6 +886,7 @@ export function openSettings(app: TasbihApp): void {
         ),
         section(
           'À propos',
+          h('p', { class: 'small', id: 'app-version' }, versionLabel(BUILD)),
           h('p', { class: 'small muted' }, 'Tasbih fonctionne hors ligne. Aucune donnée ne quitte l’appareil, sauf si tu actives la synchronisation. Police arabe : Amiri (licence SIL OFL 1.1).'),
           app.updateReady ? button('Recharger pour la nouvelle version', () => location.reload(), { icon: 'refresh', variant: 'ghost' }) : null,
         ),

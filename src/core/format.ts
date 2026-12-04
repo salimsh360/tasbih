@@ -41,6 +41,14 @@ export function frenchSpacing(text: string): string {
   return text.replace(/« /g, `«${NBSP}`).replace(/ ([»:;?!])/g, `${NBSP}$1`);
 }
 
+const versionDate = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** « Version 1.12 du 4 déc. 2026 (7160fca) »: what Réglages › À propos shows. */
+export function versionLabel(info: { version: string; date: string; commit: string }): string {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(info.date) ? versionDate.format(new Date(`${info.date}T00:00:00Z`)) : '';
+  return `Version ${info.version}${day ? ` du ${day}` : ''}${info.commit ? ` (${info.commit})` : ''}`;
+}
+
 export function fmtDurationShort(minutes: number): string {
   return Number.isFinite(minutes) && minutes >= 0 && minutes < 1 ? `<${NBSP}1${NBSP}min` : fmtDuration(minutes);
 }

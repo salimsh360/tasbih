@@ -70,6 +70,8 @@ export const KEYS = {
   meta: 'tasbih.v1.meta',
   /** Session counters of this device (never synchronised). */
   seance: 'tasbih.v1.seance',
+  /** The last version of the app opened on this device (to say « Tasbih est à jour »). */
+  version: 'tasbih.v1.version',
 } as const;
 
 /** The part of the Web Locks API used here. */

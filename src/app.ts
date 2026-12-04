@@ -38,7 +38,7 @@ import { computePlan, type Plan } from './core/plan';
 import { sanitizeSettings, type Settings } from './core/settings';
 import { bestHours, estimatedPace, measuredPace, streakOf, summarize, type Streak, type Summary } from './core/stats';
 import { connectClaudeDb, ClaudeDbSync, claudeRuntime } from './platform/claude-db';
-import { copyLater, deviceLabel, isStandalone, PUBLIC_URL, saveFile, shareLink } from './platform/device';
+import { BUILD, copyLater, deviceLabel, isStandalone, PUBLIC_URL, saveFile, shareLink } from './platform/device';
 import { Haptics, ScreenAwake, Sounds } from './platform/feedback';
 import { KEYS, type LoadSource, type LocalStore } from './platform/storage';
 import { GistSync, type GistConfig, type SyncEngine, type SyncStatus } from './platform/sync';
@@ -192,20 +192,32 @@ export class TasbihApp {
       delete this.ui.appEl.dataset.loading;
       this.ui.hint.textContent = this.hintText();
     }
+    let told = false;
     if (liveDhikrs(this.ledger).length > 0) {
       if (!this.settings.onboarded) this.updateSettings({ onboarded: true });
-      this.addDefaults();
+      told = this.addDefaults();
     } else if (!this.sheet.isOpen) {
       openWelcome(this);
+      told = true;
     }
+    this.noteVersion(!told);
+  }
+
+  /** First opening of a new version on this device: says so, with its number. */
+  private noteVersion(say: boolean): void {
+    const seen = this.store.readJSON(KEYS.version);
+    if (seen === BUILD.version) return;
+    this.store.writeJSON(KEYS.version, BUILD.version);
+    if (say && typeof seen === 'string') this.toast(`Tasbih est à jour : version ${BUILD.version}.`, 4000);
   }
 
   /** Taḥmīd, takbīr and istighfār next to the user's own dhikr (see core/defaults). */
-  addDefaults(): void {
+  addDefaults(): boolean {
     const added = ensureDefaults(this.ledger);
-    if (added.length === 0) return;
+    if (added.length === 0) return false;
     this.afterEdit();
     this.toast('Istighfar, takbir et taḥmīd sont prêts dans « Mes dhikr ».', 4000);
+    return true;
   }
 
   /** End of the welcome: the chosen dhikr, then the default ones. */
@@ -1075,9 +1087,9 @@ export class TasbihApp {
     if (!matchMedia('(pointer: coarse)').matches) this.ui.tap.focus({ preventScroll: true });
   }
 
-  onUpdateReady(): void {
+  onUpdateReady(version: string | null = null): void {
     this.updateReady = true;
-    this.toast('Nouvelle version installée : elle sera utilisée au prochain lancement.', 6000);
+    this.toast(`Nouvelle version${version ? ` ${version}` : ''} installée : elle sera utilisée au prochain lancement.`, 6000);
     this.sheet.refresh('settings');
   }
 

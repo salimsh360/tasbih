@@ -1,6 +1,8 @@
 /* Tasbih — service worker generated at build time (see vite.config.ts). */
 /* Everything the app needs is kept on the device: it opens without network. */
 const VERSION = '__VERSION__';
+/** The app's version number, as shown in its settings (1.<number of commits>). */
+const APP_VERSION = '__APP_VERSION__';
 const CACHE = `tasbih-${VERSION}`;
 const ASSETS = __ASSETS__;
 
@@ -25,7 +27,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data === 'version' && event.source) event.source.postMessage({ type: 'version', version: VERSION });
+  if (event.data === 'version' && event.source) event.source.postMessage({ type: 'version', version: VERSION, app: APP_VERSION });
 });
 
 self.addEventListener('fetch', (event) => {

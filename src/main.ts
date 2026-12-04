@@ -12,7 +12,7 @@ const root = document.getElementById('app');
 async function start(root: HTMLElement): Promise<void> {
   let app: TasbihApp | null = null;
   // Registered first: the offline copy must never depend on what follows.
-  if (target === 'pwa') registerServiceWorker(() => app?.onUpdateReady());
+  if (target === 'pwa') registerServiceWorker((version) => app?.onUpdateReady(version));
   const store = new LocalStore(browserKV());
   store.renewIfRestoring();
   // One device id per open window of the app (see LocalStore.claimReplica).

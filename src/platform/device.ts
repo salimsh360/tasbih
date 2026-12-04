@@ -51,7 +51,29 @@ function serviceWorkerUrl(): string {
   return policy.createScriptURL(SW_URL) as string;
 }
 
-export function registerServiceWorker(onUpdate: () => void): void {
+/** This build of the app (see buildInfo in vite.config.ts). */
+export const BUILD = { version: __APP_VERSION__, date: __APP_DATE__, commit: __APP_COMMIT__ } as const;
+
+/** Asks a service worker which version of the app it holds (null if it does not answer). */
+function askVersion(worker: ServiceWorker | null): Promise<string | null> {
+  return new Promise((resolve) => {
+    if (!worker) return resolve(null);
+    const timer = setTimeout(() => done(null), 2000);
+    const onMessage = (e: MessageEvent) => {
+      const data = e.data as { type?: unknown; app?: unknown } | null;
+      if (data && data.type === 'version') done(typeof data.app === 'string' ? data.app : null);
+    };
+    const done = (v: string | null) => {
+      clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener('message', onMessage);
+      resolve(v);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    worker.postMessage('version');
+  });
+}
+
+export function registerServiceWorker(onUpdate: (version: string | null) => void): void {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   // Only where the app is really served as a site (not inside a sandboxed frame).
   // After the page load, so that caching does not slow down the first display; if the
@@ -62,7 +84,7 @@ export function registerServiceWorker(onUpdate: () => void): void {
       .then((reg) => {
         const hadController = navigator.serviceWorker.controller !== null;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-          if (hadController) onUpdate();
+          if (hadController) void askVersion(navigator.serviceWorker.controller).then(onUpdate);
         });
         // Look for a new version when the app comes back to the foreground.
         document.addEventListener('visibilitychange', () => {

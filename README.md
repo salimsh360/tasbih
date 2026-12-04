@@ -60,6 +60,10 @@ Astuce : glisse l'icône dans le Dock pour l'avoir toujours sous le pouce.
 
 Une pédale USB ou une télécommande de présentation qui envoie Espace ou → compte aussi.
 
+### Quelle version ?
+
+Le numéro de version est dans **Réglages › À propos**, par exemple « Version 1.12 du 4 déc. 2026 (7160fca) ». Il augmente à chaque mise à jour (1.<nombre de commits>). À la première ouverture d'une nouvelle version, l'app affiche « Tasbih est à jour : version … ». Si la mise à jour arrive pendant que l'app est ouverte, elle affiche « Nouvelle version … installée » : elle sera utilisée au prochain lancement.
+
 ### Partager l'app
 
 Envoie simplement le lien **https://salimsh360.github.io/tasbih/**. Dans l'app, **Réglages › Partager › Partager Tasbih** ouvre la feuille de partage de l'iPhone (Messages, WhatsApp, AirDrop…) ; sur PC, le lien est copié.

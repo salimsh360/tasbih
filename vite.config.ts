@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -5,6 +6,25 @@ import { defineConfig } from 'vitest/config';
 import type { Plugin } from 'vite';
 
 const root = import.meta.dirname;
+
+/**
+ * The version shown in the app: 1.<number of commits> (it goes up with every update), the
+ * date and short id of the commit. Read from git, so the same commit always gives the same
+ * version. Without git (a copy of the files): 1.0.
+ */
+function buildInfo(): { version: string; date: string; commit: string } {
+  const git = (...args: string[]) => {
+    try {
+      return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
+    }
+  };
+  const count = git('rev-list', '--count', 'HEAD');
+  return { version: /^\d+$/.test(count) ? `1.${count}` : '1.0', date: git('log', '-1', '--format=%cs'), commit: git('rev-parse', '--short=7', 'HEAD') };
+}
+
+const BUILD = buildInfo();
 
 function listFiles(dir: string): string[] {
   const out: string[] = [];
@@ -48,6 +68,7 @@ function serviceWorker(): Plugin {
       const template = readFileSync(join(root, 'src/sw-template.js'), 'utf8');
       const source = template
         .replace("'__VERSION__'", JSON.stringify(version))
+        .replace("'__APP_VERSION__'", JSON.stringify(BUILD.version))
         .replace('__ASSETS__', JSON.stringify([...assets].sort(), null, 2));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source });
     },
@@ -97,6 +118,11 @@ function htmlHardening(): Plugin {
 
 export default defineConfig({
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(BUILD.version),
+    __APP_DATE__: JSON.stringify(BUILD.date),
+    __APP_COMMIT__: JSON.stringify(BUILD.commit),
+  },
   build: {
     target: 'es2022',
     outDir: 'dist',

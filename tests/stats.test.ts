@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dayKeyOf, diffDays, isDayKey, weekdayOf } from '../src/core/dates';
-import { fmtDay, fmtDuration, fmtDurationShort, fmtInt, fmtPercent, frenchSpacing, toArabicDigits } from '../src/core/format';
+import { fmtDay, fmtDuration, fmtDurationShort, fmtInt, fmtPercent, frenchSpacing, toArabicDigits, versionLabel } from '../src/core/format';
 import { buildInsights } from '../src/core/insights';
 import type { DayAgg } from '../src/core/ledger';
 import { computePlan } from '../src/core/plan';
@@ -168,5 +168,14 @@ describe('typographie française', () => {
     expect(frenchSpacing('https://salimsh360.github.io/tasbih/ · 12/33')).toBe('https://salimsh360.github.io/tasbih/ · 12/33');
     const once = frenchSpacing('« A » : B ?');
     expect(frenchSpacing(once)).toBe(once);
+  });
+});
+
+describe('numéro de version', () => {
+  it('numéro, date et référence du commit', () => {
+    expect(versionLabel({ version: '1.12', date: '2026-12-04', commit: '7160fca' })).toBe('Version 1.12 du 4 déc. 2026 (7160fca)');
+  });
+  it('sans git (copie des fichiers) : le numéro seul', () => {
+    expect(versionLabel({ version: '1.0', date: '', commit: '' })).toBe('Version 1.0');
   });
 });
