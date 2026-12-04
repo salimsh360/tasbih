@@ -51,6 +51,15 @@ function serviceWorkerUrl(): string {
   return policy.createScriptURL(SW_URL) as string;
 }
 
+/** The page is restarting on a new version: no update check is started on the way out. */
+let leaving = false;
+
+/** Restarts the page (on the new version the service worker holds). */
+export function reloadPage(): void {
+  leaving = true;
+  location.reload();
+}
+
 /** This build of the app (see buildInfo in vite.config.ts). */
 export const BUILD = { version: __APP_VERSION__, date: __APP_DATE__, commit: __APP_COMMIT__ } as const;
 
@@ -87,8 +96,12 @@ export function registerServiceWorker(onUpdate: (version: string | null) => void
           if (hadController) void askVersion(navigator.serviceWorker.controller).then(onUpdate);
         });
         // Look for a new version when the app comes back to the foreground.
+        // After the app's own handler (which may restart the page on a version already there).
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') void reg.update().catch(() => undefined);
+          if (document.visibilityState !== 'visible') return;
+          setTimeout(() => {
+            if (!leaving) void reg.update().catch(() => undefined);
+          }, 0);
         });
       })
       .catch(() => undefined);

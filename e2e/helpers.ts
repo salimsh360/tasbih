@@ -33,8 +33,14 @@ async function reportCspDetails(target: Page | BrowserContext): Promise<void> {
   });
 }
 
+/**
+ * WebKit, when the page restarts on a new version while the browser itself was checking the
+ * service worker file: the check is cancelled (reported as an error). Harmless, and only sw.js.
+ */
+const CANCELLED_SW_CHECK = /^(exception : )?(Fetch API cannot load )?\S*\/sw\.js due to access control checks\.$/;
+
 function expected(text: string, url: string): boolean {
-  return expectedNetworkError(text, url) || FRAME_NOTICES.some((re) => re.test(text));
+  return expectedNetworkError(text, url) || FRAME_NOTICES.some((re) => re.test(text)) || CANCELLED_SW_CHECK.test(text);
 }
 
 export const test = base.extend<{ consoleErrors: string[] }>({
@@ -45,7 +51,9 @@ export const test = base.extend<{ consoleErrors: string[] }>({
       page.on('console', (m) => {
         if (m.type() === 'error' && !expected(m.text(), m.location().url)) errors.push(m.text());
       });
-      page.on('pageerror', (e) => errors.push(`exception : ${e.message}`));
+      page.on('pageerror', (e) => {
+        if (!expected(`exception : ${e.message}`, '')) errors.push(`exception : ${e.message}`);
+      });
       await use(errors);
       expect(errors, 'erreurs dans la console').toEqual([]);
     },

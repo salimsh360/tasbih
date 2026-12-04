@@ -177,3 +177,19 @@ test('appui long sur la zone : un seul tasbih (même avec l’interrupteur hapti
     await expect(page.locator('.haptic input')).toBeEnabled();
   }
 });
+
+test('PC : Espace juste après avoir fermé un panneau compte (le focus est encore sur « Fermer »)', async ({ page }) => {
+  test.skip(isPhone(test.info()), 'clavier');
+  await seed(page, seededLedger(), FAST);
+  await page.goto('/');
+  await page.locator('#settings-btn').click();
+  const closeBtn = page.locator('dialog.sheet button[aria-label="Fermer"]');
+  await closeBtn.focus();
+  // The sheet closes; the very next key comes while the focus is still on its button.
+  await page.evaluate(() => {
+    const btn = document.querySelector<HTMLButtonElement>('dialog.sheet button[aria-label="Fermer"]')!;
+    btn.click();
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('#count')).toHaveText('1');
+});

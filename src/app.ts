@@ -38,7 +38,7 @@ import { computePlan, type Plan } from './core/plan';
 import { sanitizeSettings, type Settings } from './core/settings';
 import { bestHours, estimatedPace, measuredPace, streakOf, summarize, type Streak, type Summary } from './core/stats';
 import { connectClaudeDb, ClaudeDbSync, claudeRuntime } from './platform/claude-db';
-import { BUILD, copyLater, deviceLabel, isStandalone, PUBLIC_URL, saveFile, shareLink } from './platform/device';
+import { BUILD, copyLater, deviceLabel, isStandalone, PUBLIC_URL, reloadPage, saveFile, shareLink } from './platform/device';
 import { Haptics, ScreenAwake, Sounds } from './platform/feedback';
 import { KEYS, type LoadSource, type LocalStore } from './platform/storage';
 import { GistSync, type GistConfig, type SyncEngine, type SyncStatus } from './platform/sync';
@@ -354,7 +354,9 @@ export class TasbihApp {
   private onKey(e: KeyboardEvent): void {
     if (this.sheet.isOpen) return;
     const t = e.target as HTMLElement | null;
-    if (t && t !== this.ui.tap && t !== this.ui.hapticInput && t.closest('button, a, input, select, textarea, summary, [contenteditable="true"]')) return;
+    // A key on a button is for that button — unless the button belongs to a sheet that was just
+    // closed (focus can stay on its « Fermer » for an instant): then it is a tasbih.
+    if (t && t !== this.ui.tap && t !== this.ui.hapticInput && !t.closest('dialog:not([open])') && t.closest('button, a, input, select, textarea, summary, [contenteditable="true"]')) return;
     const k = e.key;
     const isCount = k === ' ' || k === 'Enter' || k === 'ArrowUp' || k === 'ArrowRight' || k === '+' || k === '=' || e.code === 'NumpadAdd' || e.code === 'NumpadEnter';
     const isUndo = k === 'Backspace' || k === 'Delete' || k === 'ArrowDown' || k === 'ArrowLeft' || k === '-' || e.code === 'NumpadSubtract';
@@ -1141,7 +1143,7 @@ export class TasbihApp {
   /** Restarts on the new version (state saved first; « Tasbih est à jour » is said after). */
   applyUpdate(): void {
     this.saveNow();
-    location.reload();
+    reloadPage();
   }
 
   toast(message: string, ms = 2600): void {
