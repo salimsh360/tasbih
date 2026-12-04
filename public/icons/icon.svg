@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.45" r="0.75">
+      <stop offset="0" stop-color="#0f1d1a"/>
+      <stop offset="1" stop-color="#000"/>
+    </radialGradient>
+    <radialGradient id="bead" cx="0.36" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#c3fff3"/>
+      <stop offset="0.55" stop-color="#35c4ad"/>
+      <stop offset="1" stop-color="#127566"/>
+    </radialGradient>
+    <radialGradient id="imam" cx="0.36" cy="0.32" r="0.8">
+      <stop offset="0" stop-color="#fff1c7"/>
+      <stop offset="0.55" stop-color="#d6b064"/>
+      <stop offset="1" stop-color="#86622a"/>
+    </radialGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>
+  <circle cx="256" cy="272" r="148" fill="none" stroke="#2c3b36" stroke-width="2"/>
+  <circle cx="293.01" cy="128.70" r="12.6" fill="url(#bead)"/>
+  <circle cx="318.14" cy="137.68" r="12.6" fill="url(#bead)"/>
+  <circle cx="341.25" cy="151.02" r="12.6" fill="url(#bead)"/>
+  <circle cx="361.59" cy="168.30" r="12.6" fill="url(#bead)"/>
+  <circle cx="378.50" cy="188.94" r="12.6" fill="url(#bead)"/>
+  <circle cx="391.42" cy="212.29" r="12.6" fill="url(#bead)"/>
+  <circle cx="399.94" cy="237.58" r="12.6" fill="url(#bead)"/>
+  <circle cx="403.78" cy="263.99" r="12.6" fill="url(#bead)"/>
+  <circle cx="402.82" cy="290.66" r="12.6" fill="url(#bead)"/>
+  <circle cx="397.08" cy="316.72" r="12.6" fill="url(#bead)"/>
+  <circle cx="386.76" cy="341.32" r="12.6" fill="url(#bead)"/>
+  <circle cx="372.19" cy="363.68" r="12.6" fill="url(#bead)"/>
+  <circle cx="353.83" cy="383.05" r="12.6" fill="url(#bead)"/>
+  <circle cx="332.30" cy="398.81" r="12.6" fill="url(#bead)"/>
+  <circle cx="308.29" cy="410.46" r="12.6" fill="url(#bead)"/>
+  <circle cx="282.58" cy="417.59" r="12.6" fill="url(#bead)"/>
+  <circle cx="256.00" cy="420.00" r="12.6" fill="url(#bead)"/>
+  <circle cx="229.42" cy="417.59" r="12.6" fill="url(#bead)"/>
+  <circle cx="203.71" cy="410.46" r="12.6" fill="url(#bead)"/>
+  <circle cx="179.70" cy="398.81" r="12.6" fill="url(#bead)"/>
+  <circle cx="158.17" cy="383.05" r="12.6" fill="url(#bead)"/>
+  <circle cx="139.81" cy="363.68" r="12.6" fill="url(#bead)"/>
+  <circle cx="125.24" cy="341.32" r="12.6" fill="url(#bead)"/>
+  <circle cx="114.92" cy="316.72" r="12.6" fill="url(#bead)"/>
+  <circle cx="109.18" cy="290.66" r="12.6" fill="url(#bead)"/>
+  <circle cx="108.22" cy="263.99" r="12.6" fill="url(#bead)"/>
+  <circle cx="112.06" cy="237.58" r="12.6" fill="url(#bead)"/>
+  <circle cx="120.58" cy="212.29" r="12.6" fill="url(#bead)"/>
+  <circle cx="133.50" cy="188.94" r="12.6" fill="url(#bead)"/>
+  <circle cx="150.41" cy="168.30" r="12.6" fill="url(#bead)"/>
+  <circle cx="170.75" cy="151.02" r="12.6" fill="url(#bead)"/>
+  <circle cx="193.86" cy="137.68" r="12.6" fill="url(#bead)"/>
+  <circle cx="218.99" cy="128.70" r="12.6" fill="url(#bead)"/>
+  <path d="M256 106 L245 74 M256 106 L252 70 M256 106 L260 70 M256 106 L267 74" stroke="#d6b064" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  <ellipse cx="256" cy="124" rx="13" ry="20" fill="url(#imam)"/>
+</svg>

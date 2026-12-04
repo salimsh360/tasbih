@@ -1,0 +1,147 @@
+# Tasbih: compteur de dhikr pour iPhone et PC
+
+Tasbih est une application web installable (PWA). Elle marche hors ligne, sur l'iPhone comme sur le PC, et elle est faite pour tenir sur de grands objectifs comme **70 000 tasbih et au-delà**.
+
+- **Compter sans regarder.** Tout l'écran sous la barre du haut est une zone de comptage. Un tasbih compte dès que le doigt touche l'écran, sans attendre qu'il se relève. Un rebond du doigt ne compte pas deux fois (réglable).
+- **Le chapelet à l'écran.** 33 perles, l'imam et le pompon. Un tour se termine à 33 (ou 99, 100…), avec un signal discret.
+- **Ne rien perdre.**
+  - Chaque tasbih est enregistré tout de suite, avec une copie de secours.
+  - Le bouton annuler retire le dernier tasbih.
+  - Le total et l'historique restent même après une remise à zéro.
+- **Le même total sur l'iPhone et le PC.** La synchronisation passe par un gist secret de ton compte GitHub, par ton compte Claude (version claude.ai), ou par un simple code à copier-coller. Elle n'ajoute jamais deux fois les mêmes tasbih.
+- **Un assistant de plan.** Il calcule tout sur l'appareil, sans IA externe et sans réseau :
+  - la part du jour pour finir à la date choisie, et le temps que cela prend à ton rythme réel ;
+  - la date de fin prévue avec ta moyenne récente ;
+  - ta série de jours ;
+  - le meilleur créneau de ta journée.
+- **Confort.**
+  - Mode concentration : écran noir, seul le compteur reste.
+  - Thème sombre en noir pur, qui économise l'écran OLED.
+  - Chiffres latins ou arabes, police arabe Amiri intégrée.
+  - Son de perle optionnel ; vibration sur Android, et sur iPhone quand iOS le permet.
+  - Écran gardé allumé pendant le dhikr.
+  - Raccourcis clavier et pédale USB sur PC.
+
+## 70 000 tasbih, c'est réaliste ?
+
+Oui. À 30 à 60 tasbih par minute, 70 000 représentent **environ 19 à 39 heures** de dhikr au total. Par exemple, 1 000 par jour pendant 70 jours, soit 17 à 33 minutes par jour.
+
+Le plus dur est de ne pas perdre le compte, et c'est le rôle de l'app. Elle ajuste la part de chaque jour si tu prends de l'avance ou du retard.
+
+## Utiliser l'app
+
+### Sur iPhone (Safari)
+
+1. Ouvre l'adresse de l'app dans **Safari**.
+2. Touche **Partager**, puis **Sur l'écran d'accueil**, puis **Ajouter**.
+3. Ouvre ensuite Tasbih **depuis son icône**. L'app est alors en plein écran et marche hors ligne. Surtout, iOS y garde tes données durablement.
+
+> Une page web ouverte seulement dans Safari peut perdre ses données si tu ne l'ouvres pas pendant quelques jours. C'est une règle de Safari. Installe l'app sur l'écran d'accueil, ou active la synchronisation : l'app te prévient si tes données ne sont pas gardées durablement.
+
+Astuce : glisse l'icône dans le Dock pour l'avoir toujours sous le pouce.
+
+### Sur PC (Chrome ou Edge)
+
+1. Ouvre l'adresse de l'app.
+2. Clique sur l'icône d'installation à droite de la barre d'adresse, ou sur menu › « Installer Tasbih ».
+3. L'app s'ouvre dans sa propre fenêtre. Épingle-la à la barre des tâches.
+
+| Raccourci | Action |
+|---|---|
+| Espace, Entrée, ↑, →, + | compter |
+| Retour arrière, Suppr, ↓, ←, −, Ctrl+Z | annuler le dernier |
+| F, puis Échap | entrer dans le mode concentration, puis en sortir |
+| P | ouvrir les progrès |
+| D | ouvrir mes dhikr |
+
+Une pédale USB ou une télécommande de présentation qui envoie Espace ou → compte aussi.
+
+### Version claude.ai (sans installation)
+
+La même app existe en **page claude.ai**, un seul fichier construit par `npm run build`. Ouvre cette page avec le même compte Claude sur l'iPhone (app Claude) et sur le PC. Les comptes s'y synchronisent tout seuls.
+
+Elle a besoin d'internet. Pour compter hors ligne, utilise la version installée.
+
+## Synchroniser l'iPhone et le PC
+
+Au choix, dans **Réglages › Synchroniser iPhone et PC** :
+
+1. **GitHub (recommandé avec la version installée)**
+   - Crée un jeton GitHub « classic » avec **uniquement** la case `gist` cochée. Le lien est dans l'app.
+   - Colle-le dans l'app, puis fais la même chose sur l'autre appareil.
+   - L'app crée un **gist secret** « Tasbih — synchronisation », avec un fichier par appareil.
+   - Rythme : à l'ouverture, au retour au premier plan, toutes les 45 s pendant le dhikr, et à la fermeture.
+   - Le jeton reste sur l'appareil.
+2. **Code de transfert (sans compte)**
+   - Dans **Sauvegarde**, touche « Copier mon code » sur un appareil.
+   - Colle ce code sur l'autre appareil, puis touche « Fusionner ce code ».
+   - Tu peux fusionner plusieurs fois le même code sans rien compter en double.
+3. **Fichier de sauvegarde**
+   - Touche « Exporter une sauvegarde » pour créer un fichier `.json`. Sur iPhone, il passe par Enregistrer dans Fichiers ou AirDrop.
+   - Sur l'autre appareil, touche « Importer un fichier ».
+
+### Pourquoi on ne compte jamais en double
+
+Chaque appareil tient **son propre compteur** pour chaque dhikr et chaque jour. Le total est la somme des compteurs des appareils.
+
+Quand deux appareils se rencontrent, on garde pour chacun la version la plus récente. Il n'y a jamais d'addition aveugle. Un même code ou un même fichier fusionné deux fois ne change donc rien.
+
+Une annulation est enregistrée comme un retrait, pas comme une suppression. C'est le principe des CRDT : ça marche hors ligne et dans n'importe quel ordre.
+
+## Pour le développeur
+
+Tu viens de Java, Spring Boot et Angular. Voici les choix et leurs raisons.
+
+| Question | Choix | Pourquoi |
+|---|---|---|
+| Natif, Rust, Flutter ? | **PWA** (une seule base de code) | Le goulot, c'est le doigt : un tasbih coûte moins d'une milliseconde de calcul. Une PWA tourne sur iPhone et PC, s'installe sans App Store et marche hors ligne. Rust ou WebAssembly ajouteraient du poids sans rien gagner. |
+| Angular ? | **TypeScript sans framework**, avec Vite | Un seul écran principal : environ 90 Ko de JavaScript (31 Ko compressés) et un démarrage instantané. La structure reste familière (voir le tableau suivant). |
+| Données | **Journal CRDT** dans `localStorage`, avec une copie de secours | Écriture synchrone à chaque tasbih, et récupération automatique si la copie principale est abîmée. L'app demande aussi `navigator.storage.persist()`. |
+| Serveur ? | **Aucun** | La synchronisation passe par GitHub (gist secret) ou par claude.ai. Il n'y a rien à héberger ni à payer, et aucune donnée chez un tiers sans ton accord. |
+| Sécurité | CSP stricte, Trusted Types | Aucun script, aucun style en ligne et aucun autre domaine, sauf l'API GitHub si tu l'actives. Pas de police ni de mesure d'audience externes. |
+
+Organisation du code :
+
+| Dossier ou fichier | Rôle |
+|---|---|
+| `src/core/` | Logique métier en **fonctions pures**, testées : journal CRDT et fusion, plan, statistiques, phrases de l'assistant, dates. La date du jour est toujours passée en paramètre. |
+| `src/platform/` | Le navigateur : stockage, retours (vibration, son, écran allumé), synchronisation GitHub et claude.ai, codes de transfert, service worker. |
+| `src/ui/` | Le DOM : petit assistant `h()`, l'anneau SVG, les panneaux et les vues. |
+| `src/app.ts` | L'application : l'état et les événements (toucher, clavier, retour au premier plan). |
+| `tests/` | Tests unitaires (Vitest). |
+| `e2e/` | Tests de bout en bout (Playwright) : iPhone (440 × 956) et PC. En CI, l'iPhone est aussi testé avec **WebKit**, le moteur de Safari. |
+| `scripts/` | Vérification, version claude.ai et génération des icônes. |
+
+### Commandes
+
+Il faut Node 22.12 ou plus récent (voir `.nvmrc`).
+
+```bash
+npm ci
+npm start                      # développement : http://localhost:5173
+npm run verify                 # vérification complète : types, unitaires, construction, bout en bout
+node scripts/verify.mjs --fast # types et unitaires seulement
+npm run build                  # dist/ (site) et dist-artifact/index.html (version claude.ai)
+npm run icons                  # régénère les icônes et les écrans de lancement
+```
+
+Pour héberger l'app, copie `dist/` sur n'importe quel hébergement statique en **HTTPS** : GitHub Pages, Cloudflare Pages ou Netlify. Le HTTPS est obligatoire pour l'installation et le mode hors ligne. Toutes les adresses sont relatives, donc un sous-dossier fonctionne.
+
+La CI (`.github/workflows/tasbih.yml`) lance `scripts/verify.mjs` à chaque envoi, avec Chromium et WebKit. Elle ne publie rien.
+
+## Limites connues
+
+- **Vibration sur iPhone.** Safari n'a pas d'API de vibration. L'app utilise l'interrupteur natif d'iOS, que ton propre toucher bascule, et iOS joue alors son retour haptique.
+  - Cela marche selon les versions d'iOS : les rapports publics parlent de 17.4 à 26.4.
+  - Ce n'est pas garanti, et Apple peut le retirer.
+  - Si iOS l'ignore, rien ne casse : l'anneau, le compteur et le son restent.
+- **Pas de test sur un vrai iPhone.**
+  - Les tests tournent dans un iPhone émulé : Chromium ici, plus WebKit en CI. C'est proche de Safari, mais ce n'est pas iOS.
+  - Restent à vérifier sur l'appareil : le retour haptique, l'écran de lancement et la couleur de la barre d'état sous iOS 26.
+- **Écran allumé.** Sur iPhone, il faut iOS 18.4 ou plus récent, avec l'app installée sur l'écran d'accueil. Avant, Safari ignorait la demande dans les apps installées.
+- **Synchronisation GitHub.** Un gist secret n'apparaît nulle part publiquement. Il reste lisible par quelqu'un qui connaîtrait son adresse, et il ne contient que tes compteurs.
+
+## Licence
+
+- Code : MIT.
+- Police Amiri : SIL Open Font License 1.1 (`public/fonts/OFL-Amiri.txt`).

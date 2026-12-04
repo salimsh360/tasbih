@@ -1,0 +1,152 @@
+/** Device and installation helpers. */
+
+export function deviceLabel(nav: Navigator = navigator): string {
+  const ua = nav.userAgent || '';
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints ?? 0) > 1)) return 'iPad';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android' : 'Tablette Android';
+  if (/Windows/.test(ua)) return 'PC Windows';
+  if (/Macintosh|Mac OS X/.test(ua)) return 'Mac';
+  if (/CrOS/.test(ua)) return 'Chromebook';
+  if (/Linux/.test(ua)) return 'PC Linux';
+  return 'Appareil';
+}
+
+export function isStandalone(): boolean {
+  const iosStandalone = (navigator as unknown as { standalone?: boolean }).standalone === true;
+  return iosStandalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+}
+
+export function isTouchDevice(): boolean {
+  return matchMedia('(pointer: coarse)').matches;
+}
+
+/** Asks the browser not to evict the data under storage pressure. */
+export async function requestPersistence(): Promise<boolean | null> {
+  try {
+    if (!navigator.storage?.persist) return null;
+    if (await navigator.storage.persisted()) return true;
+    return await navigator.storage.persist();
+  } catch {
+    return null;
+  }
+}
+
+const SW_URL = './sw.js';
+
+interface TrustedTypesLike {
+  createPolicy(name: string, rules: { createScriptURL(url: string): string }): { createScriptURL(url: string): unknown };
+}
+
+/** The strict CSP requires Trusted Types: this policy accepts exactly one script URL, the service worker. */
+function serviceWorkerUrl(): string {
+  const tt = (globalThis as { trustedTypes?: TrustedTypesLike }).trustedTypes;
+  if (!tt) return SW_URL;
+  const policy = tt.createPolicy('tasbih-sw', {
+    createScriptURL(url) {
+      if (url !== SW_URL) throw new TypeError(`Script refusé : ${url}`);
+      return url;
+    },
+  });
+  return policy.createScriptURL(SW_URL) as string;
+}
+
+export function registerServiceWorker(onUpdate: () => void): void {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  // Only where the app is really served as a site (not inside a sandboxed frame).
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register(serviceWorkerUrl(), { updateViaCache: 'none' })
+      .then((reg) => {
+        const hadController = navigator.serviceWorker.controller !== null;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (hadController) onUpdate();
+        });
+        // Look for a new version when the app comes back to the foreground.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') void reg.update().catch(() => undefined);
+        });
+      })
+      .catch(() => undefined);
+  });
+}
+
+/** Copy text; falls back to a hidden textarea where the async clipboard is refused. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      // Inside the open sheet: outside a modal dialog the page is inert and cannot be selected.
+      (document.querySelector('dialog[open]') ?? document.body).append(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/**
+ * Copies a text that is still being prepared (the compressed transfer code).
+ * Safari only opens the clipboard during the tap itself, not after an `await`:
+ * the clipboard item is created at once, with the text to come as a promise
+ * (also supported by Chrome and Edge). Must be called before any `await`.
+ */
+export async function copyLater(text: Promise<string>): Promise<boolean> {
+  const clipboard = navigator.clipboard as Clipboard | undefined;
+  if (typeof ClipboardItem === 'function' && typeof clipboard?.write === 'function') {
+    try {
+      const blob = text.then((t) => new Blob([t], { type: 'text/plain' }));
+      await clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+      return true;
+    } catch {
+      /* refused, or promises not supported: try the plain way */
+    }
+  }
+  return copyText(await text);
+}
+
+/**
+ * Saves a file: share sheet on iPhone (Enregistrer dans Fichiers, AirDrop…),
+ * download elsewhere. Returns false if neither is allowed (sandboxed frame).
+ */
+export async function saveFile(name: string, text: string, mime = 'application/json'): Promise<'shared' | 'downloaded' | 'cancelled' | 'failed'> {
+  const file = new File([text], name, { type: mime });
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.canShare && nav.share && matchMedia('(pointer: coarse)').matches) {
+    try {
+      if (nav.canShare({ files: [file] })) {
+        await nav.share({ files: [file], title: name });
+        return 'shared';
+      }
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+    }
+  }
+  try {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return 'downloaded';
+  } catch {
+    return 'failed';
+  }
+}
+
+export function readFileText(file: File): Promise<string> {
+  return file.text();
+}
