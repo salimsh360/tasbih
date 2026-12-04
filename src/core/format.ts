@@ -32,6 +32,11 @@ export function fmtDuration(minutes: number): string {
   return m === 0 ? `${fmtInt(h)}${NBSP}h` : `${fmtInt(h)}${NBSP}h${NBSP}${m < 10 ? `0${m}` : m}`;
 }
 
+/** Same, for a figure in a small card: 0.4 → "< 1 min". */
+export function fmtDurationShort(minutes: number): string {
+  return Number.isFinite(minutes) && minutes >= 0 && minutes < 1 ? `<${NBSP}1${NBSP}min` : fmtDuration(minutes);
+}
+
 /** Pace with a sensible precision: "42/min", "7,5/min". */
 export function fmtPace(perMin: number): string {
   return `${perMin < 10 ? oneDecimal.format(perMin) : fmtInt(perMin)}/min`;

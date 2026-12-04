@@ -7,8 +7,16 @@
  *   Totals are the sum over replicas: a classic grow-only counter (CRDT), with
  *   undo stored as a decrement in the device's own log.
  * - Dhikr definitions (text, goal, rounds…) are last-writer-wins registers.
- * - "Recommencer à zéro" switches the dhikr to a new `epoch`: counters are keyed by
- *   dhikr AND epoch, so a reset on one device propagates without erasing history.
+ * - "Recommencer à zéro" switches the dhikr to a new cycle (`epoch`): counters are keyed
+ *   by dhikr AND cycle, so a reset on one device propagates without erasing history.
+ *   Cycles are NOT last-writer-wins: every cycle any device has seen is kept, and the
+ *   current one is the latest cycle nobody ended. An edit made elsewhere can then never
+ *   bring back a cycle that was ended. The next cycle's id is derived from the previous
+ *   one, so two devices that start over at the same point share the new cycle.
+ * - "Corriger le total" stores the wanted total with each device's own count at that
+ *   moment: what any device counts afterwards adds to it, and of two corrections the
+ *   latest wins (they never add up).
+ * - Every map has no prototype: an id coming from outside, even "constructor", is a key.
  *
  * Merge is commutative, associative and idempotent (see tests/ledger.test.ts).
  */
@@ -20,6 +28,8 @@ export const MAX_TEXT = 400;
 export const MAX_PAST = 50;
 export const MAX_COUNT = 1_000_000_000;
 export const PAUSE_MS = 15_000;
+/** First cycle of a dhikr created from a model: the same on every device. */
+export const FIRST_EPOCH = 'debut';
 
 export interface PastEpoch {
   epoch: string;
@@ -44,7 +54,11 @@ export interface DhikrDef {
   /** Daily target when there is no deadline. 0 = none. */
   daily: number;
   order: number;
+  /** Current cycle. */
   epoch: string;
+  /** When the current cycle started (creation, or the last "Recommencer à zéro"). */
+  since: number;
+  /** Ended cycles, most recent first. */
   past: PastEpoch[];
   deleted: boolean;
   /** Last-writer-wins clock (ms) and writer. */
@@ -55,10 +69,21 @@ export interface DhikrDef {
 /** [net taps, active milliseconds, taps with a measured interval]. */
 export type DayCell = [number, number, number];
 
+/**
+ * "Corriger le total" made on this device: the cycle's total was set to `v` at `at`,
+ * when each device's own count was `base[replicaId]`.
+ */
+export interface TotalFix {
+  v: number;
+  at: number;
+  base: Record<string, number>;
+}
+
 export interface CounterLog {
-  /** Manual adjustments and undos that are not tied to a day. */
+  /** Undos that are not tied to a day (and corrections made by older versions). */
   adj: number;
   days: Record<DayKey, DayCell>;
+  fix?: TotalFix;
 }
 
 export interface ReplicaLog {
@@ -96,8 +121,17 @@ export interface DhikrInput {
   daily: number;
 }
 
+/** A map keyed by ids that may come from outside: no prototype, so no key is special. */
+export function dict<T>(): Record<string, T> {
+  return Object.create(null) as Record<string, T>;
+}
+
+function own<T>(map: Record<string, T>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
 export function emptyLedger(): Ledger {
-  return { v: LEDGER_VERSION, dhikrs: {}, replicas: {} };
+  return { v: LEDGER_VERSION, dhikrs: dict(), replicas: dict() };
 }
 
 export function counterKey(dhikrId: string, epoch: string): string {
@@ -115,9 +149,9 @@ function emptyHours(): number[] {
 }
 
 export function ensureReplica(ledger: Ledger, replicaId: string): ReplicaLog {
-  let rep = ledger.replicas[replicaId];
+  let rep = own(ledger.replicas, replicaId);
   if (!rep) {
-    rep = { seq: 0, ts: 0, label: '', hours: emptyHours(), counters: {} };
+    rep = { seq: 0, ts: 0, label: '', hours: emptyHours(), counters: dict() };
     ledger.replicas[replicaId] = rep;
   }
   return rep;
@@ -196,6 +230,7 @@ export function createDhikr(
     ...clean,
     order,
     epoch,
+    since: Math.floor(at),
     past: [],
     deleted: false,
     ts: nextClock(ledger, at),
@@ -212,7 +247,7 @@ export function updateDhikr(
   patch: Partial<DhikrInput> & { order?: number },
   at: number,
 ): DhikrDef | null {
-  const cur = ledger.dhikrs[id];
+  const cur = own(ledger.dhikrs, id);
   if (!cur || cur.deleted) return null;
   const merged = cleanInput({ ...cur, ...patch });
   const next: DhikrDef = {
@@ -227,24 +262,43 @@ export function updateDhikr(
 }
 
 export function deleteDhikr(ledger: Ledger, replicaId: string, id: string, at: number): boolean {
-  const cur = ledger.dhikrs[id];
+  const cur = own(ledger.dhikrs, id);
   if (!cur || cur.deleted) return false;
   ledger.dhikrs[id] = { ...cur, deleted: true, ts: nextClock(ledger, at), by: replicaId };
   return true;
 }
 
-/** Start the dhikr again from zero. The previous epoch stays in the history. */
-export function resetDhikr(
-  ledger: Ledger,
-  replicaId: string,
-  id: string,
-  at: number,
-  newEpoch: string = randomId(6),
-): DhikrDef | null {
-  const cur = ledger.dhikrs[id];
+/** 53-bit string hash (cyrb53, public domain), written in base 36. */
+function hash36(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/**
+ * The cycle that follows `epoch`. The same on every device: if the iPhone and the PC
+ * both start over from the same cycle before syncing, their new tasbih share one cycle.
+ */
+export function nextEpoch(dhikrId: string, epoch: string): string {
+  return hash36(`${dhikrId}/${epoch}`);
+}
+
+/** Start the dhikr again from zero. The previous cycle stays in the history. */
+export function resetDhikr(ledger: Ledger, replicaId: string, id: string, at: number, newEpoch?: string): DhikrDef | null {
+  const cur = own(ledger.dhikrs, id);
   if (!cur || cur.deleted) return null;
-  const past = [{ epoch: cur.epoch, endedAt: Math.floor(at), goal: cur.goal }, ...cur.past].slice(0, MAX_PAST);
-  const next: DhikrDef = { ...cur, epoch: newEpoch, past, ts: nextClock(ledger, at), by: replicaId };
+  let epoch = newEpoch ?? nextEpoch(id, cur.epoch);
+  if (epoch === cur.epoch || cur.past.some((p) => p.epoch === epoch)) epoch = randomId(8);
+  const when = Math.floor(at);
+  const past = sortPast([{ epoch: cur.epoch, endedAt: when, goal: cur.goal }, ...cur.past]);
+  const next: DhikrDef = { ...cur, epoch, since: when, past, ts: nextClock(ledger, at), by: replicaId };
   ledger.dhikrs[id] = next;
   return next;
 }
@@ -254,9 +308,9 @@ export function resetDhikr(
 // ---------------------------------------------------------------------------
 
 function counterOf(rep: ReplicaLog, key: string): CounterLog {
-  let c = rep.counters[key];
+  let c = own(rep.counters, key);
   if (!c) {
-    c = { adj: 0, days: {} };
+    c = { adj: 0, days: dict() };
     rep.counters[key] = c;
   }
   return c;
@@ -275,11 +329,11 @@ export function recordTap(
   hour: number,
   interval: number | null,
 ): TapRecord | null {
-  const def = ledger.dhikrs[dhikrId];
+  const def = own(ledger.dhikrs, dhikrId);
   if (!def || def.deleted) return null;
   const rep = ensureReplica(ledger, replicaId);
   const counter = counterOf(rep, counterKey(dhikrId, def.epoch));
-  let cell = counter.days[day];
+  let cell = own(counter.days, day);
   if (!cell) {
     cell = [0, 0, 0];
     counter.days[day] = cell;
@@ -298,12 +352,12 @@ export function recordTap(
 
 /** Undo a tap recorded on this device. Returns false if the dhikr was reset since. */
 export function revertTap(ledger: Ledger, replicaId: string, rec: TapRecord, at: number): boolean {
-  const def = ledger.dhikrs[rec.dhikrId];
+  const def = own(ledger.dhikrs, rec.dhikrId);
   if (!def || def.deleted || def.epoch !== rec.epoch) return false;
   const rep = ensureReplica(ledger, replicaId);
   const key = counterKey(rec.dhikrId, rec.epoch);
   const counter = counterOf(rep, key);
-  const cell = counter.days[rec.day];
+  const cell = own(counter.days, rec.day);
   if (cell && cell[0] > 0) {
     cell[0] -= 1;
     if (rec.interval !== null) {
@@ -321,7 +375,7 @@ export function revertTap(ledger: Ledger, replicaId: string, rec: TapRecord, at:
 
 /** Undo when no tap record is available (e.g. after reopening the app). */
 export function decrementTotal(ledger: Ledger, replicaId: string, dhikrId: string, at: number): boolean {
-  const def = ledger.dhikrs[dhikrId];
+  const def = own(ledger.dhikrs, dhikrId);
   if (!def || def.deleted || totalOf(ledger, dhikrId) <= 0) return false;
   const rep = ensureReplica(ledger, replicaId);
   counterOf(rep, counterKey(dhikrId, def.epoch)).adj -= 1;
@@ -329,17 +383,32 @@ export function decrementTotal(ledger: Ledger, replicaId: string, dhikrId: strin
   return true;
 }
 
-/** "J'en ai déjà fait 12 000" : sets the total of the current epoch. Returns the delta. */
+/**
+ * "J'en ai déjà fait 12 000": sets the total of the current cycle. Returns the change.
+ * What is counted afterwards (or meanwhile on a device not synced yet) adds to it, and
+ * a correction made on another device does not add up with this one: the latest wins.
+ */
 export function setTotal(ledger: Ledger, replicaId: string, dhikrId: string, target: number, at: number): number {
-  const def = ledger.dhikrs[dhikrId];
+  const def = own(ledger.dhikrs, dhikrId);
   if (!def || def.deleted) return 0;
   const wanted = cleanInt(target, 0, MAX_COUNT);
-  const delta = wanted - totalOf(ledger, dhikrId);
-  if (delta === 0) return 0;
+  const before = totalOf(ledger, dhikrId);
+  if (wanted === before) return 0;
+  const key = counterKey(dhikrId, def.epoch);
   const rep = ensureReplica(ledger, replicaId);
-  counterOf(rep, counterKey(dhikrId, def.epoch)).adj += delta;
+  const counter = counterOf(rep, key);
+  const base = dict<number>();
+  let latest = 0;
+  for (const rid in ledger.replicas) {
+    const c = own(ledger.replicas[rid]!.counters, key);
+    if (!c) continue;
+    base[rid] = counterTotal(c);
+    if (c.fix) latest = Math.max(latest, c.fix.at);
+  }
+  // Its clock never goes backwards: a new correction always wins over the ones it saw.
+  counter.fix = { v: wanted, at: Math.max(Math.floor(at), latest + 1), base };
   touch(rep, at);
-  return delta;
+  return wanted - before;
 }
 
 // ---------------------------------------------------------------------------
@@ -352,32 +421,54 @@ export function counterTotal(c: CounterLog): number {
   return sum;
 }
 
-/** Total of a dhikr for its current epoch (or the given one), all devices together. */
+/** The correction in force for a cycle: the latest one, whichever device made it. */
+function fixOf(ledger: Ledger, key: string): TotalFix | null {
+  let fix: TotalFix | null = null;
+  let by = '';
+  for (const rid in ledger.replicas) {
+    const f = own(ledger.replicas[rid]!.counters, key)?.fix;
+    if (f && (!fix || f.at > fix.at || (f.at === fix.at && rid > by))) {
+      fix = f;
+      by = rid;
+    }
+  }
+  return fix;
+}
+
+/** Total of a dhikr for its current cycle (or the given one), all devices together. */
 export function totalOf(ledger: Ledger, dhikrId: string, epoch?: string): number {
-  const def = ledger.dhikrs[dhikrId];
-  const ep = epoch ?? def?.epoch;
+  const ep = epoch ?? own(ledger.dhikrs, dhikrId)?.epoch;
   if (!ep) return 0;
   const key = counterKey(dhikrId, ep);
-  let sum = 0;
+  const fix = fixOf(ledger, key);
+  let sum = fix ? fix.v : 0;
   for (const rid in ledger.replicas) {
-    const c = ledger.replicas[rid]!.counters[key];
-    if (c) sum += counterTotal(c);
+    const c = own(ledger.replicas[rid]!.counters, key);
+    if (!c) continue;
+    // After a correction, each device adds what it counted since (or never sent before).
+    sum += counterTotal(c) - (fix ? (own(fix.base, rid) ?? 0) : 0);
   }
   return Math.max(0, sum);
 }
 
-/** Total of the current epoch per device, for "iPhone 40 000 · PC 12 000". */
+/** Tasbih of the current cycle per device, for "iPhone 40 000 · PC 12 000". */
 export function totalsByReplica(ledger: Ledger, dhikrId: string): { replicaId: string; label: string; total: number }[] {
-  const def = ledger.dhikrs[dhikrId];
+  const def = own(ledger.dhikrs, dhikrId);
   if (!def) return [];
   const key = counterKey(dhikrId, def.epoch);
   const out: { replicaId: string; label: string; total: number }[] = [];
   for (const rid in ledger.replicas) {
     const rep = ledger.replicas[rid]!;
-    const c = rep.counters[key];
+    const c = own(rep.counters, key);
     if (c) out.push({ replicaId: rid, label: rep.label, total: counterTotal(c) });
   }
   return out.sort((a, b) => b.total - a.total);
+}
+
+/** How much "Corriger le total" adds to (or removes from) the devices' tasbih in the current cycle. */
+export function correctionOf(ledger: Ledger, dhikrId: string): number {
+  const counted = totalsByReplica(ledger, dhikrId).reduce((sum, r) => sum + r.total, 0);
+  return totalOf(ledger, dhikrId) - counted;
 }
 
 export interface DayAgg {
@@ -401,7 +492,7 @@ export function dailyTotals(
       const parts = splitCounterKey(key);
       if (!parts) continue;
       if (opts.dhikrId && parts.dhikrId !== opts.dhikrId) continue;
-      const def = ledger.dhikrs[parts.dhikrId];
+      const def = own(ledger.dhikrs, parts.dhikrId);
       if (!def || def.deleted) continue;
       if (opts.currentEpochOnly && parts.epoch !== def.epoch) continue;
       const days = rep.counters[key]!.days;
@@ -434,10 +525,69 @@ export function hoursTotals(ledger: Ledger): number[] {
 // Merge
 // ---------------------------------------------------------------------------
 
+/** JSON with sorted keys: a total order for the rare exact ties. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical(obj[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/** Last-writer-wins for the content of a definition (text, goal, order, deletion). */
 function defWins(a: DhikrDef, b: DhikrDef): boolean {
   if (a.ts !== b.ts) return a.ts > b.ts;
   if (a.by !== b.by) return a.by > b.by;
-  return JSON.stringify(a) > JSON.stringify(b);
+  return canonical(a) > canonical(b);
+}
+
+function sortPast(past: PastEpoch[]): PastEpoch[] {
+  return past.sort((p, q) => q.endedAt - p.endedAt || (p.epoch < q.epoch ? -1 : p.epoch > q.epoch ? 1 : 0)).slice(0, MAX_PAST);
+}
+
+/**
+ * Merges two versions of a definition. The content is last-writer-wins; the cycles are
+ * not: each cycle seen on either side is kept with its latest date, a cycle that any
+ * device ended stays ended, and the current cycle is the latest one nobody ended.
+ */
+function mergeDefs(x: DhikrDef, y: DhikrDef): DhikrDef {
+  const base = defWins(y, x) ? y : x;
+  const seen = new Map<string, { at: number; goal: number; ended: boolean }>();
+  const note = (epoch: string, at: number, goal: number, ended: boolean) => {
+    const cur = seen.get(epoch);
+    if (!cur) seen.set(epoch, { at, goal, ended });
+    else {
+      if (at > cur.at || (at === cur.at && goal > cur.goal)) {
+        cur.at = at;
+        cur.goal = goal;
+      }
+      if (ended) cur.ended = true;
+    }
+  };
+  for (const d of [x, y]) {
+    // A current cycle brings no goal: the goal kept for a cycle is the one it had when it ended.
+    note(d.epoch, d.since, 0, false);
+    for (const p of d.past) note(p.epoch, p.endedAt, p.goal, true);
+  }
+  let epoch = '';
+  let since = -1;
+  for (const [e, s] of seen) {
+    if (!s.ended && (s.at > since || (s.at === since && e > epoch))) {
+      epoch = e;
+      since = s.at;
+    }
+  }
+  if (!epoch) {
+    // Every cycle ended (damaged data): keep the one of the latest definition.
+    epoch = base.epoch;
+    since = seen.get(epoch)!.at;
+  }
+  const past = sortPast([...seen].filter(([e]) => e !== epoch).map(([e, s]) => ({ epoch: e, endedAt: s.at, goal: s.goal })));
+  return { ...base, epoch, since, past };
 }
 
 function replicaWeight(r: ReplicaLog): number {
@@ -452,23 +602,30 @@ function replicaWins(a: ReplicaLog, b: ReplicaLog): boolean {
   const wa = replicaWeight(a);
   const wb = replicaWeight(b);
   if (wa !== wb) return wa > wb;
-  return a.label > b.label;
+  if (a.label !== b.label) return a.label > b.label;
+  return canonical(a) > canonical(b);
 }
 
 function cloneDef(d: DhikrDef): DhikrDef {
   return { ...d, past: d.past.map((p) => ({ ...p })) };
 }
 
+function cloneFix(f: TotalFix): TotalFix {
+  const base = dict<number>();
+  for (const rid in f.base) base[rid] = f.base[rid]!;
+  return { v: f.v, at: f.at, base };
+}
+
 function cloneReplica(r: ReplicaLog): ReplicaLog {
-  const counters: Record<string, CounterLog> = {};
+  const counters = dict<CounterLog>();
   for (const key in r.counters) {
     const c = r.counters[key]!;
-    const days: Record<DayKey, DayCell> = {};
+    const days = dict<DayCell>();
     for (const day in c.days) {
       const cell = c.days[day]!;
       days[day] = [cell[0], cell[1], cell[2]];
     }
-    counters[key] = { adj: c.adj, days };
+    counters[key] = c.fix ? { adj: c.adj, days, fix: cloneFix(c.fix) } : { adj: c.adj, days };
   }
   return { seq: r.seq, ts: r.ts, label: r.label, hours: [...r.hours], counters };
 }
@@ -485,19 +642,23 @@ export function mergeLedgers(a: Ledger, b: Ledger): Ledger {
   const out = emptyLedger();
   const ids = new Set([...Object.keys(a.dhikrs), ...Object.keys(b.dhikrs)]);
   for (const id of [...ids].sort()) {
-    const x = a.dhikrs[id];
-    const y = b.dhikrs[id];
-    const winner = !x ? y : !y ? x : defWins(y, x) ? y : x;
-    if (winner) out.dhikrs[id] = cloneDef(winner);
+    const x = own(a.dhikrs, id);
+    const y = own(b.dhikrs, id);
+    const first = x ?? y;
+    if (first) out.dhikrs[id] = cloneDef(mergeDefs(first, y ?? first));
   }
   const rids = new Set([...Object.keys(a.replicas), ...Object.keys(b.replicas)]);
   for (const rid of [...rids].sort()) {
-    const x = a.replicas[rid];
-    const y = b.replicas[rid];
+    const x = own(a.replicas, rid);
+    const y = own(b.replicas, rid);
     const winner = !x ? y : !y ? x : replicaWins(y, x) ? y : x;
     if (winner) out.replicas[rid] = cloneReplica(winner);
   }
   return out;
+}
+
+function defSignature(d: DhikrDef): string {
+  return `${d.ts}|${d.by}|${d.epoch}|${d.since}|${d.past.map((p) => `${p.epoch}:${p.endedAt}:${p.goal}`).join(',')}`;
 }
 
 /** True when both ledgers hold the same versions of everything (cheap: no deep compare). */
@@ -506,13 +667,12 @@ export function ledgerEquals(a: Ledger, b: Ledger): boolean {
   const ra = Object.keys(a.replicas);
   if (da.length !== Object.keys(b.dhikrs).length || ra.length !== Object.keys(b.replicas).length) return false;
   for (const id of da) {
-    const x = a.dhikrs[id]!;
-    const y = b.dhikrs[id];
-    if (!y || x.ts !== y.ts || x.by !== y.by) return false;
+    const y = own(b.dhikrs, id);
+    if (!y || defSignature(a.dhikrs[id]!) !== defSignature(y)) return false;
   }
   for (const rid of ra) {
     const x = a.replicas[rid]!;
-    const y = b.replicas[rid];
+    const y = own(b.replicas, rid);
     if (!y || x.seq !== y.seq || x.ts !== y.ts) return false;
   }
   return true;
@@ -547,16 +707,32 @@ function sanitizeDef(id: string, raw: unknown): DhikrDef | null {
       }
     }
   }
-  return {
+  // Written by an older version: the current cycle started at the last reset (or is the first one).
+  const since = typeof raw.since === 'number' ? cleanInt(raw.since, 0, Number.MAX_SAFE_INTEGER) : past.reduce((m, p) => Math.max(m, p.endedAt), 0);
+  const def: DhikrDef = {
     id,
     ...clean,
     order: cleanInt(raw.order, 0, 100_000),
     epoch: raw.epoch,
+    since,
     past,
     deleted: raw.deleted === true,
     ts: cleanInt(raw.ts, 0, Number.MAX_SAFE_INTEGER),
     by: raw.by,
   };
+  // Same form as a merge result: one entry per cycle, most recent first.
+  return mergeDefs(def, def);
+}
+
+function sanitizeFix(raw: unknown): TotalFix | null {
+  if (!isObject(raw)) return null;
+  const base = dict<number>();
+  if (isObject(raw.base)) {
+    for (const rid of Object.keys(raw.base).slice(0, 1000)) {
+      if (isSafeId(rid)) base[rid] = cleanInt(raw.base[rid], -MAX_COUNT, MAX_COUNT);
+    }
+  }
+  return { v: cleanInt(raw.v, 0, MAX_COUNT), at: cleanInt(raw.at, 0, Number.MAX_SAFE_INTEGER), base };
 }
 
 const COUNTER_KEY_RE = /^[0-9a-z-]{1,40}@[0-9a-z-]{1,40}$/;
@@ -567,12 +743,12 @@ function sanitizeReplica(raw: unknown): ReplicaLog | null {
   if (Array.isArray(raw.hours)) {
     for (let h = 0; h < 24; h++) hours[h] = cleanInt(raw.hours[h], 0, MAX_COUNT);
   }
-  const counters: Record<string, CounterLog> = {};
+  const counters = dict<CounterLog>();
   if (isObject(raw.counters)) {
     for (const key of Object.keys(raw.counters)) {
       const c = raw.counters[key];
       if (!COUNTER_KEY_RE.test(key) || !isObject(c)) continue;
-      const days: Record<DayKey, DayCell> = {};
+      const days = dict<DayCell>();
       if (isObject(c.days)) {
         for (const day of Object.keys(c.days)) {
           const cell = c.days[day];
@@ -584,7 +760,9 @@ function sanitizeReplica(raw: unknown): ReplicaLog | null {
           ];
         }
       }
-      counters[key] = { adj: cleanInt(c.adj, -MAX_COUNT, MAX_COUNT), days };
+      const adj = cleanInt(c.adj, -MAX_COUNT, MAX_COUNT);
+      const fix = sanitizeFix(c.fix);
+      counters[key] = fix ? { adj, days, fix } : { adj, days };
     }
   }
   return {

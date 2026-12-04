@@ -1,10 +1,11 @@
 /** Content of the sheets: welcome, dhikr list and editor, progress, settings, backup, sync. */
 import type { ProgressModel, TasbihApp } from '../app';
 import { addDays, dayKeyOf, diffDays, isDayKey, type DayKey } from '../core/dates';
-import { fmtDay, fmtDuration, fmtHourRange, fmtPace, fmtPercent, fmtShortDay, fmtWeekdayLetter, plural } from '../core/format';
+import { fmtDay, fmtDuration, fmtDurationShort, fmtHourRange, fmtPace, fmtPercent, fmtShortDay, fmtWeekdayLetter, plural } from '../core/format';
 import { type DhikrDef, type DhikrInput } from '../core/ledger';
 import { computePlan, daysForMinutes } from '../core/plan';
 import { CYCLE_CHOICES, GOAL_CHOICES, PRESETS, type Preset } from '../core/presets';
+import { sameDhikr } from '../core/defaults';
 import { DAY_START_CHOICES, GUARD_CHOICES, type Settings } from '../core/settings';
 import { bestHours, estimatedPace, heatmap, lastDays } from '../core/stats';
 import { GistError } from '../platform/sync';
@@ -269,17 +270,14 @@ export function openWelcome(app: TasbihApp): void {
   app.sheet.open({
     key: 'welcome',
     title: 'Bienvenue',
-    onClose: () => {
-      if (app.dhikrs().length === 0) app.createDhikr({ ...preset, ...formToPatch(form) });
-      if (!app.settings.onboarded) app.updateSettings({ onboarded: true });
-    },
+    onClose: () => app.finishWelcome({ ...preset, ...formToPatch(form) }, preset.key),
     render(body) {
       const refresh = () => app.sheet.refresh('welcome');
       const hint = h('p', { class: 'plan-hint', id: 'plan-hint' });
       const updateHint = () => (hint.textContent = planHint(app, form, preset.ar, preset.tr, 0, null));
       updateHint();
       add(body, 
-        h('p', { class: 'lead' }, 'Choisis ton dhikr et ton objectif. Tout reste sur ton appareil, sans compte ni publicité.'),
+        h('p', { class: 'lead' }, 'Choisis ton dhikr et ton objectif. Istighfar, takbir et taḥmīd seront aussi prêts dans « Mes dhikr ». Tout reste sur ton appareil, sans compte ni publicité.'),
         section(
           'Ton dhikr',
           h(
@@ -301,8 +299,7 @@ export function openWelcome(app: TasbihApp): void {
           'div',
           { class: 'actions' },
           button('Commencer', () => {
-            app.createDhikr({ ...preset, ...formToPatch(form) });
-            app.updateSettings({ onboarded: true });
+            app.finishWelcome({ ...preset, ...formToPatch(form) }, preset.key);
             app.sheet.close();
           }, { variant: 'primary', id: 'start-btn' }),
         ),
@@ -394,15 +391,35 @@ export function openEditor(app: TasbihApp, def: DhikrDef | null, push: boolean):
               h(
                 'div',
                 { class: 'preset-grid' },
-                PRESETS.map((p) =>
-                  h('button', { type: 'button', class: 'preset small', 'aria-pressed': String(text.ar === p.ar), onClick: () => {
-                    text.ar = p.ar;
-                    text.tr = p.tr;
-                    text.fr = p.fr;
-                    cycle = p.cycle;
-                    refresh();
-                  } }, arText(p.ar, 'preset-ar'), h('span', { class: 'preset-tr' }, p.tr)),
-                ),
+                PRESETS.map((p) => {
+                  // Already in « Mes dhikr » (like the defaults): choosing it again would split
+                  // the count in two; it is selected instead.
+                  const existing = app.dhikrs().find((d) => sameDhikr(d, p));
+                  return h(
+                    'button',
+                    {
+                      type: 'button',
+                      class: `preset small${existing ? ' is-present' : ''}`,
+                      'aria-pressed': existing ? undefined : String(text.ar === p.ar),
+                      onClick: () => {
+                        if (existing) {
+                          app.select(existing.id);
+                          app.sheet.close();
+                          app.toast(`${existing.tr || p.tr} est déjà dans ta liste : le voici.`);
+                          return;
+                        }
+                        text.ar = p.ar;
+                        text.tr = p.tr;
+                        text.fr = p.fr;
+                        cycle = p.cycle;
+                        refresh();
+                      },
+                    },
+                    arText(p.ar, 'preset-ar'),
+                    h('span', { class: 'preset-tr' }, p.tr),
+                    existing ? h('span', { class: 'preset-note' }, 'Déjà dans ta liste') : null,
+                  );
+                }),
               ),
             ),
           );
@@ -444,7 +461,7 @@ export function openEditor(app: TasbihApp, def: DhikrDef | null, push: boolean):
               }
               const patch: Partial<DhikrInput> = { ...text, cycle, ...formToPatch(form) };
               if (def) app.updateDhikr(def.id, patch);
-              else app.createDhikr(patch);
+              else app.createDhikr(patch, PRESETS.find((p) => p.ar === text.ar.trim() && p.tr === text.tr.trim())?.key ?? null);
               app.toast(def ? 'Modifications enregistrées.' : 'Dhikr ajouté.');
               app.sheet.close();
             }, { variant: 'primary', id: 'save-dhikr' }),
@@ -649,10 +666,10 @@ export function renderProgress(container: HTMLElement, app: TasbihApp, m: Progre
         h(
           'div',
           { class: 'stats-grid' },
-          stat(fmtDuration(m.summary.activeMs / 60_000), 'temps de dhikr mesuré'),
+          stat(fmtDurationShort(m.summary.activeMs / 60_000), 'temps de dhikr mesuré'),
           stat(String(m.summary.activeDays), m.summary.activeDays > 1 ? 'jours actifs' : 'jour actif'),
           m.summary.best ? stat(n(m.summary.best.n), `meilleur jour (${fmtShortDay(m.summary.best.day)})`) : null,
-          p.minutesLeft !== null && !p.reached ? stat(fmtDuration(p.minutesLeft), 'restant à ce rythme') : null,
+          p.minutesLeft !== null && !p.reached ? stat(fmtDurationShort(p.minutesLeft), 'restant à ce rythme') : null,
         ),
         h('p', { class: 'small muted' }, 'Le temps compte seulement les intervalles de moins de 15 s entre deux tasbih (les pauses sont exclues).'),
       ),
@@ -674,11 +691,16 @@ export function renderProgress(container: HTMLElement, app: TasbihApp, m: Progre
       ),
     );
 
-    if (m.devices.length > 1) {
+    if (m.devices.length > 1 || m.correction !== 0) {
       parts.push(
         section(
           'Par appareil',
-          h('ul', { class: 'devices' }, m.devices.map((d) => h('li', null, h('span', null, d.label), h('b', null, n(d.total))))),
+          h(
+            'ul',
+            { class: 'devices' },
+            m.devices.map((d) => h('li', null, h('span', null, d.label), h('b', null, n(d.total)))),
+            m.correction !== 0 ? h('li', { class: 'correction' }, h('span', null, 'Correction du total'), h('b', null, `${m.correction > 0 ? '+' : '−'}${n(Math.abs(m.correction))}`)) : null,
+          ),
         ),
       );
     }
@@ -725,7 +747,7 @@ export function openCelebration(app: TasbihApp): void {
           'div',
           { class: 'stats-grid' },
           stat(String(m.summary.activeDays), 'jours actifs'),
-          stat(fmtDuration(m.summary.activeMs / 60_000), 'de dhikr mesuré'),
+          stat(fmtDurationShort(m.summary.activeMs / 60_000), 'de dhikr mesuré'),
           stat(fmtPace(m.pace), 'rythme moyen'),
         ),
         h(
@@ -841,6 +863,8 @@ export function openSettings(app: TasbihApp): void {
                   ['Espace, Entrée, ↑, +', 'compter'],
                   ['Retour arrière, ↓, −, Ctrl+Z', 'annuler'],
                   ['F', 'mode concentration'],
+                  ['N', 'nouvelle séance (compteur de séance à 0)'],
+                  ['1 … 9', 'choisir le dhikr n° 1 à 9 de la liste'],
                   ['P', 'progrès'],
                   ['D', 'mes dhikr'],
                 ].flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]),

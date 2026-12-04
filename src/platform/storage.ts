@@ -3,7 +3,7 @@
  * second copy is kept as a backup: a write interrupted by the system can never
  * leave the app without its count.
  */
-import { emptyLedger, sanitizeLedger, type Ledger } from '../core/ledger';
+import { dict, emptyLedger, sanitizeLedger, type Ledger } from '../core/ledger';
 import { randomId, isSafeId } from '../core/ids';
 import { sanitizeSettings, type Settings } from '../core/settings';
 
@@ -64,9 +64,40 @@ export const KEYS = {
   backup: 'tasbih.v1.ledger.backup',
   settings: 'tasbih.v1.settings',
   replica: 'tasbih.v1.replica',
+  /** Device ids of the app's other windows open at the same time (see claimReplica). */
+  replicaExtra: 'tasbih.v1.replica.extra',
   sync: 'tasbih.v1.sync.gist',
   meta: 'tasbih.v1.meta',
+  /** Session counters of this device (never synchronised). */
+  seance: 'tasbih.v1.seance',
 } as const;
+
+/** The part of the Web Locks API used here. */
+export interface LockManagerLike {
+  request(name: string, options: { ifAvailable: boolean }, callback: (lock: unknown) => Promise<void> | void): Promise<unknown>;
+}
+
+const MAX_EXTRA_REPLICAS = 8;
+
+/** Holds the lock for the life of the page when nobody holds it. */
+function tryHold(locks: LockManagerLike, name: string): Promise<'held' | 'busy' | 'unusable'> {
+  return new Promise((resolve) => {
+    try {
+      locks
+        .request(name, { ifAvailable: true }, (lock) => {
+          if (!lock) {
+            resolve('busy');
+            return;
+          }
+          resolve('held');
+          return new Promise<void>(() => undefined);
+        })
+        .catch(() => resolve('unusable'));
+    } catch {
+      resolve('unusable');
+    }
+  });
+}
 
 export type LoadSource = 'main' | 'backup' | 'new';
 
@@ -78,6 +109,7 @@ export interface Meta {
 export class LocalStore {
   /** Last error while writing (quota exceeded…), shown in the settings. */
   lastWriteError: string | null = null;
+  private claimed: string | null = null;
 
   constructor(private readonly kv: KV) {}
 
@@ -85,12 +117,80 @@ export class LocalStore {
     return this.kv.persistent;
   }
 
+  /** This window's device id (see claimReplica). */
   replicaId(): string {
+    return this.claimed ?? this.mainReplicaId();
+  }
+
+  /** True when this window counts under an id of its own because another window of the app is open. */
+  get isExtraWindow(): boolean {
+    return this.claimed !== null && this.claimed !== this.read(KEYS.replica);
+  }
+
+  private mainReplicaId(): string {
     const existing = this.read(KEYS.replica);
     if (isSafeId(existing)) return existing;
     const id = randomId(10);
     this.write(KEYS.replica, id);
     return id;
+  }
+
+  /**
+   * Two windows writing under the same device id would lose each other's tasbih (the merge
+   * keeps the most advanced copy of each device). With Web Locks, only one window holds the
+   * device id; another window open at the same time counts under an id of its own (kept and
+   * reused for the next time two windows are open).
+   */
+  async claimReplica(locks: LockManagerLike | undefined): Promise<string> {
+    const main = this.mainReplicaId();
+    if (!locks || typeof locks.request !== 'function') return (this.claimed = main);
+    if ((await tryHold(locks, `tasbih-appareil-${main}`)) !== 'busy') return (this.claimed = main);
+    const extras = this.extraReplicaIds();
+    for (const id of extras) {
+      if ((await tryHold(locks, `tasbih-appareil-${id}`)) === 'held') return (this.claimed = id);
+    }
+    const id = randomId(10);
+    if (extras.length < MAX_EXTRA_REPLICAS) this.write(KEYS.replicaExtra, JSON.stringify([...extras, id]));
+    await tryHold(locks, `tasbih-appareil-${id}`);
+    return (this.claimed = id);
+  }
+
+  /**
+   * Restoring the backup copy brings back an older state of this device, maybe older than
+   * what it already sent to another device: counting on under the same id would then be
+   * hidden by that newer copy. A new id avoids it (the old one keeps its tasbih).
+   */
+  renewIfRestoring(): boolean {
+    const main = this.read(KEYS.ledger);
+    if (main && this.parseLedger(main)) return false;
+    if (!this.parseLedger(this.read(KEYS.backup))) return false;
+    this.write(KEYS.replica, randomId(10));
+    return true;
+  }
+
+  private extraReplicaIds(): string[] {
+    const raw = this.parse(this.read(KEYS.replicaExtra));
+    return Array.isArray(raw) ? raw.filter(isSafeId).slice(0, MAX_EXTRA_REPLICAS) : [];
+  }
+
+  /** The ledger last saved by any window, without side effects (null if missing or unreadable). */
+  peekLedger(): Ledger | null {
+    return this.parseLedger(this.read(KEYS.ledger));
+  }
+
+  loadSeance(): Record<string, number> {
+    const raw = this.parse(this.read(KEYS.seance));
+    const out = dict<number>();
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [id, n] of Object.entries(raw as Record<string, unknown>)) {
+        if (isSafeId(id) && typeof n === 'number' && Number.isFinite(n) && n > 0) out[id] = Math.min(1e9, Math.floor(n));
+      }
+    }
+    return out;
+  }
+
+  saveSeance(seance: Record<string, number>): void {
+    this.write(KEYS.seance, JSON.stringify(seance));
   }
 
   loadLedger(): { ledger: Ledger; source: LoadSource } {

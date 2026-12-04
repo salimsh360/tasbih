@@ -1,10 +1,11 @@
 import type { Page, TestInfo } from '@playwright/test';
-import { expect, isPhone, seed, seededLedger, state, test } from './helpers';
+import { expect, isPhone, ready, seed, seededLedger, state, test } from './helpers';
 
 const FAST = { guardMs: 0 };
 
 /** One tasbih the way each device does it: a touch on the iPhone, the Space bar on the PC. */
 async function count(page: Page, info: TestInfo, n = 1, gapMs = 0): Promise<void> {
+  await ready(page);
   for (let i = 0; i < n; i++) {
     if (isPhone(info)) await page.locator('#tap').tap({ position: { x: 200, y: 640 } });
     else await page.keyboard.press('Space');
@@ -126,6 +127,7 @@ test('mode concentration : écran noir, on compte, on sort', async ({ page }, in
   await seed(page, seededLedger(), FAST);
   await page.goto('/');
   const app = page.locator('.app');
+  await ready(page);
   if (!isPhone(info)) await page.keyboard.press('f');
   else await page.locator('#focus-btn').click();
   await expect(app).toHaveAttribute('data-focus', 'true');

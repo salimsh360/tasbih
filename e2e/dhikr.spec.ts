@@ -1,4 +1,10 @@
+import type { Page } from '@playwright/test';
 import { expect, pastDays, seed, seededLedger, test } from './helpers';
+
+/** The model whose transliteration is exactly this (some models start the same way). */
+function presetNamed(page: Page, tr: string) {
+  return page.locator('dialog.sheet .preset').filter({ has: page.locator('.preset-tr').getByText(tr, { exact: true }) });
+}
 
 test('ajouter un dhikr depuis un modèle, avec son objectif, et le choisir', async ({ page }) => {
   await seed(page, seededLedger({ adj: 500 }));
@@ -7,13 +13,14 @@ test('ajouter un dhikr depuis un modèle, avec son objectif, et le choisir', asy
   await page.locator('#add-dhikr').click();
   const sheet = page.locator('dialog.sheet');
   await expect(sheet.locator('.sheet-title')).toHaveText('Nouveau dhikr');
-  await sheet.locator('.preset', { hasText: 'Astaghfiru-llāh' }).click();
-  await expect(page.locator('#f-tr')).toHaveValue('Astaghfiru-llāh');
+  // (Astaghfiru-llāh, Al-ḥamdu li-llāh and Allāhu akbar are already there from the start.)
+  await presetNamed(page, 'Lā ilāha illā-llāh').click();
+  await expect(page.locator('#f-tr')).toHaveValue('Lā ilāha illā-llāh');
   await sheet.getByRole('button', { name: '1 000', exact: true }).click();
   await sheet.getByRole('button', { name: 'À mon rythme' }).click();
   await page.locator('#save-dhikr').click();
   await expect(sheet).not.toBeVisible();
-  await expect(page.locator('#dhikr-btn')).toContainText('Astaghfiru-llāh');
+  await expect(page.locator('#dhikr-btn')).toContainText('Lā ilāha illā-llāh');
   await expect(page.locator('#goal-text')).toHaveText(/^0 \/ 1\s000/);
   await expect(page.locator('#round')).toHaveText('tour 1 · 0/100');
 
@@ -69,15 +76,18 @@ test('supprimer un dhikr (avec confirmation)', async ({ page }) => {
   await seed(page, seededLedger());
   await page.goto('/');
   await page.locator('#dhikr-btn').click();
+  // Subḥāna-llāh + the three dhikr present from the start.
+  await expect(page.locator('.dhikr-item')).toHaveCount(4);
   await page.locator('#add-dhikr').click();
-  await page.locator('dialog.sheet .preset', { hasText: 'Allāhu akbar' }).click();
+  await presetNamed(page, 'Ḥasbuna-llāhu wa niʿma-l-wakīl').click();
   await page.locator('#save-dhikr').click();
   await page.locator('#dhikr-btn').click();
-  await expect(page.locator('.dhikr-item')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Modifier Allāhu akbar' }).click();
+  await expect(page.locator('.dhikr-item')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Modifier Ḥasbuna-llāhu wa niʿma-l-wakīl' }).click();
   await page.locator('#delete-btn').click();
   await page.locator('#confirm-btn').click();
   await page.locator('#dhikr-btn').click();
-  await expect(page.locator('.dhikr-item')).toHaveCount(1);
-  await expect(page.locator('.dhikr-item')).toContainText('Subḥāna-llāh');
+  await expect(page.locator('.dhikr-item')).toHaveCount(4);
+  await expect(page.locator('dialog.sheet')).not.toContainText('Ḥasbuna-llāhu');
+  await expect(page.locator('.dhikr-item').first()).toContainText('Subḥāna-llāh');
 });

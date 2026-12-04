@@ -13,6 +13,7 @@ class Device {
   ledger: Ledger = emptyLedger();
   clock = T0;
   statuses: SyncStatus[] = [];
+  loaded = 0;
   readonly engine: ClaudeDbSync;
 
   constructor(
@@ -28,6 +29,7 @@ class Device {
         getLedger: () => this.ledger,
         setLedger: (l) => (this.ledger = l),
         onStatus: (s) => this.statuses.push(s),
+        onLoaded: () => (this.loaded += 1),
         now: () => this.clock,
       },
       5_000,
@@ -230,6 +232,77 @@ describe('Synchronisation par claude.ai (version artefact)', () => {
     expect(iphone.phase).toBe('error');
     expect(iphone.message).toContain('trop volumineux');
     expect(db.writes).toEqual([]);
+  });
+
+  it('une visite sans tasbih n’écrit rien ; le premier tasbih crée son document', async () => {
+    const db = new FakeClaudeDb();
+    db.docs.set(DOC('pc1'), { ledger: JSON.stringify(otherDevice('pc1', 5)), updatedAt: new Date(T0).toISOString() });
+    // claude.ai keeps nothing on the device: each visit starts empty, with a new id.
+    const visit = new Device('visite2', db);
+    visit.engine.start();
+    await wait(60_000);
+    expect(totalOf(visit.ledger, 'subhanallah')).toBe(5);
+    expect(db.writes).toEqual([]);
+    expect(visit.loaded).toBe(1);
+    visit.tap('subhanallah', 1);
+    await wait(6_000);
+    expect(db.writes).toEqual([DOC('visite2')]);
+    expect(totalIn(db, DOC('visite2'), 'subhanallah')).toBe(6);
+  });
+
+  it('données prêtes seulement à la réponse confirmée, ou après un refus définitif', async () => {
+    const { db, iphone } = setup();
+    db.cachedCopy = new Map([[DOC('pc1'), { ledger: JSON.stringify(otherDevice('pc1', 2)) }]]);
+    db.silent = true;
+    iphone.engine.start();
+    await wait();
+    expect(iphone.loaded).toBe(0);
+    db.wake();
+    await wait();
+    expect(iphone.loaded).toBe(1);
+
+    const other = new Device('pc2', new FakeClaudeDb());
+    other.engine.start();
+    await wait();
+    const refused = new Device('pc3', db);
+    refused.engine.start();
+    db.kill('not_granted');
+    await wait();
+    expect(refused.loaded).toBe(1);
+    expect(other.loaded).toBe(1);
+  });
+
+  it('range les documents des vieilles visites que son document contient déjà, et seulement ceux-là', async () => {
+    const db = new FakeClaudeDb();
+    const old = (rid: string, n: number, ageH: number) => ({ ledger: JSON.stringify(otherDevice(rid, n)), updatedAt: new Date(T0 - ageH * 3_600_000).toISOString() });
+    db.docs.set(DOC('ancienne1'), old('ancienne1', 3, 48));
+    db.docs.set(DOC('ancienne2'), old('ancienne2', 4, 30));
+    db.docs.set(DOC('recente'), old('recente', 2, 2));
+    const visit = new Device('visite9', db);
+    visit.engine.start();
+    await wait();
+    expect(db.docs.size).toBe(3);
+    visit.tap('subhanallah', 1);
+    await wait(6_000);
+    // Old visits' documents are gone, their tasbih are in ours; the recent one stays.
+    expect([...db.docs.keys()].sort()).toEqual([DOC('recente'), DOC('visite9')]);
+    expect(totalIn(db, DOC('visite9'), 'subhanallah')).toBe(10);
+    expect(totalOf(visit.ledger, 'subhanallah')).toBe(10);
+  });
+
+  it('un document qu’une autre visite a rangé est réécrit par sa visite encore ouverte', async () => {
+    const db = new FakeClaudeDb();
+    const pc = new Device('pc1', db);
+    createDhikr(pc.ledger, 'pc1', { tr: 'Subḥāna-llāh' }, T0, 'subhanallah', 'ep1');
+    pc.engine.start();
+    pc.tap('subhanallah', 3);
+    await wait(6_000);
+    expect(db.docs.has(DOC('pc1'))).toBe(true);
+    // Another visit deletes it (the PC tab stayed idle a long time).
+    await db.view().collection('data/users/u1').doc('device-pc1').delete();
+    await wait();
+    await wait(6_000);
+    expect(totalIn(db, DOC('pc1'), 'subhanallah')).toBe(3);
   });
 
   it('documents illisibles ou étrangers : ignorés sans rien casser', async () => {

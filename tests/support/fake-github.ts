@@ -15,7 +15,15 @@ export interface FakeGist {
   owner: string;
   description: string;
   public: boolean;
+  created_at: string;
   files: Record<string, FakeFile>;
+}
+
+/** A forced answer: a status, with headers if needed (Retry-After, rate-limit…). */
+export interface FakeFailure {
+  status: number;
+  headers?: Record<string, string>;
+  message?: string;
 }
 
 export interface FakeResponse {
@@ -34,15 +42,27 @@ export class FakeGitHub {
   readonly gists = new Map<string, FakeGist>();
   readonly calls: Call[] = [];
   /** Answers the next calls with this status (then back to normal). */
-  failWith: number[] = [];
+  failWith: (number | FakeFailure)[] = [];
   /** Simulates a network failure (fetch rejects). */
   offline = false;
   private nextId = 1;
+  /** Creation times go up by one second per gist, like on GitHub. */
+  private clock = Date.UTC(2026, 0, 1);
   private readonly tokens = new Map<string, { login: string; scopes: string | null }>();
 
   addToken(token: string, login: string, scopes: string | null = 'gist'): this {
     this.tokens.set(token, { login, scopes });
     return this;
+  }
+
+  /** A gist made directly (as another device, or by hand on github.com, would). */
+  createGist(owner: string, description: string, files: Record<string, string>): FakeGist {
+    const id = `g${this.nextId++}`;
+    this.clock += 1_000;
+    const gist: FakeGist = { id, owner, description, public: false, created_at: new Date(this.clock).toISOString(), files: {} };
+    for (const [name, content] of Object.entries(files)) gist.files[name] = { filename: name, content };
+    this.gists.set(id, gist);
+    return gist;
   }
 
   gistsOf(login: string): FakeGist[] {
@@ -63,7 +83,10 @@ export class FakeGitHub {
     const path = u.pathname;
     this.calls.push({ method, path: path + u.search, body });
     const forced = this.failWith.shift();
-    if (forced !== undefined) return json(forced, { message: 'forced' });
+    if (forced !== undefined) {
+      const f = typeof forced === 'number' ? { status: forced } : forced;
+      return json(f.status, { message: f.message ?? 'forced' }, f.headers ?? {});
+    }
 
     const auth = Object.entries(headers).find(([k]) => k.toLowerCase() === 'authorization')?.[1] ?? '';
     const user = this.tokens.get(auth.replace(/^Bearer\s+/i, ''));
@@ -83,10 +106,10 @@ export class FakeGitHub {
 
     if (method === 'POST' && path === '/gists') {
       const req = JSON.parse(body ?? '{}') as { description?: string; public?: boolean; files?: Record<string, { content: string }> };
-      const id = `g${this.nextId++}`;
-      const gist: FakeGist = { id, owner: user.login, description: req.description ?? '', public: !!req.public, files: {} };
-      for (const [name, f] of Object.entries(req.files ?? {})) gist.files[name] = { filename: name, content: f.content };
-      this.gists.set(id, gist);
+      const files: Record<string, string> = {};
+      for (const [name, f] of Object.entries(req.files ?? {})) files[name] = f.content;
+      const gist = this.createGist(user.login, req.description ?? '', files);
+      gist.public = !!req.public;
       return json(201, this.view(gist, true));
     }
 
@@ -124,7 +147,7 @@ export class FakeGitHub {
         ? { filename: name, size: f.content.length, truncated: false, content: f.content, raw_url: `https://gist.githubusercontent.com/${g.owner}/${g.id}/raw/${name}` }
         : { filename: name, size: f.content.length, raw_url: `https://gist.githubusercontent.com/${g.owner}/${g.id}/raw/${name}` };
     }
-    return { id: g.id, description: g.description, public: g.public, files };
+    return { id: g.id, description: g.description, public: g.public, created_at: g.created_at, files };
   }
 }
 

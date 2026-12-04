@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dayKeyOf, diffDays, isDayKey, weekdayOf } from '../src/core/dates';
-import { fmtDay, fmtDuration, fmtInt, fmtPercent, toArabicDigits } from '../src/core/format';
+import { fmtDay, fmtDuration, fmtDurationShort, fmtInt, fmtPercent, toArabicDigits } from '../src/core/format';
 import { buildInsights } from '../src/core/insights';
 import type { DayAgg } from '../src/core/ledger';
 import { computePlan } from '../src/core/plan';
@@ -108,6 +108,9 @@ describe('textes', () => {
     expect(plain(fmtDuration(125))).toBe('2 h 05');
     expect(plain(fmtDuration(1555.6))).toBe('25 h 56');
     expect(plain(fmtDuration(0.2))).toBe('moins d’1 min');
+    // In a small card (Progrès), the short form keeps the figure inside the card.
+    expect(plain(fmtDurationShort(0.2))).toBe('< 1 min');
+    expect(plain(fmtDurationShort(125))).toBe('2 h 05');
     expect(fmtDay(TODAY, TODAY)).toBe('aujourd’hui');
     expect(fmtDay('2026-12-05', TODAY)).toBe('demain');
     expect(fmtDay('2026-12-10', TODAY)).toBe('jeudi 10 décembre');

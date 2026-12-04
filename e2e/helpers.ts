@@ -54,6 +54,15 @@ export const test = base.extend<{ consoleErrors: string[] }>({
 });
 export { expect };
 
+/**
+ * The app is built once this window holds its device id (Web Locks: a few milliseconds after
+ * the page load). Locator actions wait by themselves; raw keyboard input does not, so the
+ * keyboard tests wait for this first (a person cannot type that fast anyway).
+ */
+export async function ready(page: Page): Promise<void> {
+  await page.waitForFunction(() => 'tasbih' in globalThis);
+}
+
 /** The phone projects (Chromium emulation, and WebKit — Safari's engine — in CI) are named "iphone…". */
 export function isPhone(info: TestInfo): boolean {
   return info.project.name.startsWith('iphone');

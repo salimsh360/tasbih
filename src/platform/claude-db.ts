@@ -4,7 +4,7 @@
  * `data/users/<id>/`, readable by nobody else (not even the artifact's owner
  * from another account). Same per-device principle as the gist sync.
  */
-import { ledgerEquals, sanitizeLedger, type Ledger } from '../core/ledger';
+import { emptyLedger, ledgerCovers, mergeLedgers, sanitizeLedger, type Ledger } from '../core/ledger';
 import { absorb, type SyncEngine, type SyncHost, type SyncStatus } from './sync';
 
 interface DbSnapshot {
@@ -37,6 +37,15 @@ interface ClaudeRuntime {
 const DOC_PREFIX = 'device-';
 /** claude.ai refuses a document over 256 KiB (serialized, UTF-8): keep a margin. */
 const MAX_DOC_BYTES = 250_000;
+/** Above this size, the status suggests the installed app (see README, « Limites »). */
+const WARN_DOC_BYTES = 180_000;
+/**
+ * claude.ai keeps nothing on the device, so every visit is a new device with its own
+ * document. A visit that has written deletes the documents of visits older than this
+ * whose content its own document already holds (nothing is lost: see `compact`).
+ */
+const COMPACT_AFTER_MS = 24 * 3_600_000;
+const COMPACT_MAX = 25;
 /** Codes after which this page load can no longer use the store. */
 const TERMINAL = new Set(['revoked', 'not_granted', 'capability_disabled', 'capability_removed']);
 
@@ -62,6 +71,16 @@ export class ClaudeDbSync implements SyncEngine {
   /** The current listener already delivered a confirmed (not cached) view. */
   private caughtUp = false;
   private resubscribeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** This page changed the ledger since its last successful write (a visit without tasbih writes nothing). */
+  private localDirty = false;
+  private changes = 0;
+  /** Our document was written at least once during this visit. */
+  private wrote = false;
+  private loaded = false;
+  private compacted = false;
+  private lastBytes = 0;
+  /** Other documents of the latest confirmed view: when they were written, and what they hold. */
+  private others = new Map<string, { updatedAt: number; ledger: Ledger | null }>();
 
   constructor(
     private readonly db: ClaudeDb,
@@ -85,7 +104,10 @@ export class ClaudeDbSync implements SyncEngine {
     this.resubscribeTimer = null;
     if (this.stopped || this.dead) return;
     this.caughtUp = false;
-    this.loadTimer = setTimeout(() => this.setStatus('offline', 'claude.ai ne répond pas encore : nouvel essai automatique.'), 10_000);
+    this.loadTimer = setTimeout(() => {
+      this.setStatus('offline', 'claude.ai ne répond pas encore : nouvel essai automatique.');
+      this.markLoaded();
+    }, 10_000);
     this.unsubscribe = this.collection.onSnapshot(
       (snap) => this.onSnapshot(snap),
       (e) => {
@@ -106,43 +128,88 @@ export class ClaudeDbSync implements SyncEngine {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.setStatus('error', message);
+    this.markLoaded();
+  }
+
+  private markLoaded(): void {
+    if (this.loaded) return;
+    this.loaded = true;
+    this.host.onLoaded?.();
   }
 
   private onSnapshot(snap: DbQuerySnapshot): void {
     const remotes: unknown[] = [];
+    const others = new Map<string, { updatedAt: number; ledger: Ledger | null }>();
+    let mineListed = false;
     for (const doc of snap.docs) {
       if (!doc.exists || !doc.id.startsWith(DOC_PREFIX)) continue;
-      const raw = doc.data()?.ledger;
-      if (typeof raw !== 'string') continue;
-      try {
-        const parsed: unknown = JSON.parse(raw);
-        remotes.push(parsed);
-        if (doc.id === DOC_PREFIX + this.replicaId) this.mine = sanitizeLedger(parsed);
-      } catch {
-        /* ignore an unreadable document */
+      const isMine = doc.id === DOC_PREFIX + this.replicaId;
+      if (isMine) mineListed = true;
+      const data = doc.data();
+      const raw = data?.ledger;
+      let ledger: Ledger | null = null;
+      if (typeof raw === 'string') {
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          remotes.push(parsed);
+          ledger = sanitizeLedger(parsed);
+          if (isMine) this.mine = ledger;
+        } catch {
+          /* ignore an unreadable document */
+        }
       }
+      const updatedAt = typeof data?.updatedAt === 'string' ? Date.parse(data.updatedAt) : NaN;
+      if (!isMine) others.set(doc.id, { updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0, ledger });
     }
-    const merged = absorb(this.host, remotes);
+    // First confirmed view of this listener: does this page hold anything the account lacks?
+    const first = !snap.metadata.fromCache && !this.caughtUp;
+    let unsent = false;
+    if (first) {
+      let remote = emptyLedger();
+      for (const raw of remotes) {
+        const l = sanitizeLedger(raw);
+        if (l) remote = mergeLedgers(remote, l);
+      }
+      unsent = !ledgerCovers(remote, this.host.getLedger());
+    }
+    absorb(this.host, remotes);
     if (!snap.metadata.fromCache) {
+      this.others = others;
       this.clearLoadTimer();
-      const first = !this.caughtUp;
       this.caughtUp = true;
-      this.setStatus('ok', 'Synchronisé avec ton compte Claude');
-      // Catch up once per listener, if our document is missing or behind this device
-      // (taps made while claude.ai was out of reach). Afterwards, local taps go through
-      // notifyChange's throttle, and other devices' data needs no rewrite: every device
-      // reads every document. (Rewriting on each remote change would make two open
-      // devices answer each other's writes endlessly.)
-      if (first && (!this.mine || !ledgerEquals(this.mine, merged))) this.schedule(0);
+      this.setStatus('ok', this.okMessage());
+      // Our document vanished (another visit tidied up while this one was idle): write it again.
+      if (this.wrote && !mineListed) {
+        this.wrote = false;
+        this.localDirty = true;
+        this.schedule(0);
+      }
+      // Catch up once per listener with what only this page has (tasbih made while claude.ai
+      // was out of reach). Otherwise nothing is written: other devices' data needs no rewrite
+      // since every device reads every document (rewriting on each remote change would make
+      // two open devices answer each other's writes endlessly), and a visit without tasbih
+      // leaves no document behind.
+      if (first && (this.localDirty || unsent)) {
+        this.localDirty = true;
+        this.schedule(0);
+      }
+      this.markLoaded();
     }
   }
 
   syncNow(): Promise<void> {
-    this.schedule(0);
+    if (this.localDirty) this.schedule(0);
     return this.writing ?? Promise.resolve();
   }
 
+  /** claude.ai pushes every change to the page: being woken up only sends what is pending. */
+  wake(): Promise<void> {
+    return this.syncNow();
+  }
+
   notifyChange(): void {
+    this.localDirty = true;
+    this.changes += 1;
     this.schedule(Math.max(1_000, this.throttleMs - (this.host.now() - this.lastWrite)));
   }
 
@@ -186,19 +253,25 @@ export class ClaudeDbSync implements SyncEngine {
     const text = JSON.stringify(ledger);
     const body = { app: 'tasbih', format: 1, device: this.label, updatedAt: new Date(this.host.now()).toISOString(), ledger: text };
     // Measured as stored: the ledger is a string inside the body (its quotes get escaped) and Arabic takes 2 bytes.
-    if (new TextEncoder().encode(JSON.stringify(body)).length > MAX_DOC_BYTES) {
-      this.setStatus('error', 'Historique trop volumineux pour la synchronisation claude.ai : utilise la sauvegarde ou GitHub.');
+    const bytes = new TextEncoder().encode(JSON.stringify(body)).length;
+    if (bytes > MAX_DOC_BYTES) {
+      this.setStatus('error', 'Historique trop volumineux pour la synchronisation claude.ai : utilise l’app installée (code de transfert) ou la sauvegarde.');
       return;
     }
+    const version = this.changes;
     this.writing = this.collection
       .doc(DOC_PREFIX + this.replicaId)
       .set(body)
       .then(() => {
         this.mine = sanitizeLedger(JSON.parse(text));
+        this.wrote = true;
+        this.lastBytes = bytes;
+        if (this.changes === version) this.localDirty = false;
         this.lastWrite = this.host.now();
         this.retryDelay = 0;
         this.status = { ...this.status, lastSync: this.lastWrite };
-        this.setStatus('ok', 'Synchronisé avec ton compte Claude');
+        this.setStatus('ok', this.okMessage());
+        if (this.mine && this.caughtUp) this.compact(this.mine);
       })
       .catch((e: { code?: string }) => {
         const code = e?.code ?? 'unavailable';
@@ -222,6 +295,35 @@ export class ClaudeDbSync implements SyncEngine {
         }
       });
     return this.writing;
+  }
+
+  private okMessage(): string {
+    if (this.lastBytes < WARN_DOC_BYTES) return 'Synchronisé avec ton compte Claude';
+    const pct = Math.min(100, Math.round((this.lastBytes / MAX_DOC_BYTES) * 100));
+    return `Synchronisé avec ton compte Claude · espace utilisé : ${pct} % ; pour la suite, passe à l’app installée (code de transfert)`;
+  }
+
+  /**
+   * Deletes, once per visit, the documents of old visits (written more than a day ago) that
+   * our own document, just written, already holds entirely. Nothing can be lost: a visit
+   * still open somewhere writes its whole ledger again at its next change, and also as
+   * soon as it sees its document gone.
+   */
+  private compact(written: Ledger): void {
+    if (this.compacted || this.dead || this.stopped) return;
+    this.compacted = true;
+    const now = this.host.now();
+    let deleted = 0;
+    for (const [id, other] of this.others) {
+      if (deleted >= COMPACT_MAX) break;
+      if (!other.ledger || other.updatedAt <= 0 || now - other.updatedAt < COMPACT_AFTER_MS) continue;
+      if (!ledgerCovers(written, other.ledger)) continue;
+      deleted += 1;
+      this.collection
+        .doc(id)
+        .delete()
+        .catch(() => undefined);
+    }
   }
 
   private clearLoadTimer(): void {

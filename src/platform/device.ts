@@ -54,7 +54,9 @@ function serviceWorkerUrl(): string {
 export function registerServiceWorker(onUpdate: () => void): void {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   // Only where the app is really served as a site (not inside a sandboxed frame).
-  window.addEventListener('load', () => {
+  // After the page load, so that caching does not slow down the first display; if the
+  // load already happened (the app starts after awaiting something), right away.
+  const register = () => {
     navigator.serviceWorker
       .register(serviceWorkerUrl(), { updateViaCache: 'none' })
       .then((reg) => {
@@ -68,7 +70,9 @@ export function registerServiceWorker(onUpdate: () => void): void {
         });
       })
       .catch(() => undefined);
-  });
+  };
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
 }
 
 /** Copy text; falls back to a hidden textarea where the async clipboard is refused. */

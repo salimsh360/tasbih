@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDhikr, emptyLedger, recordTap, totalOf, type Ledger } from '../src/core/ledger';
 import { deviceFileName, GIST_DESCRIPTION, GIST_README, GistSync, type GistConfig, type SyncStatus } from '../src/platform/sync';
 import { FakeGitHub } from './support/fake-github';
@@ -19,11 +19,12 @@ class Device {
     readonly id: string,
     gh: FakeGitHub,
     token = TOKEN,
+    gistId: string | null = null,
   ) {
     this.engine = new GistSync({
       fetch: gh.fetch,
       replicaId: id,
-      config: { token, gistId: null, login: null, lastSync: null },
+      config: { token, gistId, login: null, lastSync: null },
       saveConfig: (c) => (this.saved = c ? { ...c } : null),
       host: {
         getLedger: () => this.ledger,
@@ -238,5 +239,186 @@ describe('Synchronisation par gist GitHub', () => {
     await iphone.engine.syncNow();
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     expect(Object.keys(iphone.ledger.dhikrs)).toEqual([id]);
+  });
+});
+
+describe('Synchronisation par gist : déconnexion, erreurs de GitHub, gists en double', () => {
+  beforeEach(() => {
+    // Only the engine's own timers are simulated (planned retries); the fake GitHub answers at once.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const fileTotal = (gh: FakeGitHub, gistId: string, device: string, dhikrId: string) =>
+    totalOf((gh.deviceFiles(gistId)[deviceFileName(device)] as { ledger: Ledger }).ledger, dhikrId);
+
+  it('« Déconnecter » pendant une synchronisation : rien n’est réenregistré ni envoyé ensuite', async () => {
+    const { gh, iphone, id } = setup();
+    await iphone.engine.connect();
+    iphone.tap(id, 3);
+    const before = patches(gh).length;
+    const running = iphone.engine.syncNow();
+    // What the app does on « Déconnecter cet appareil »: stop the engine, then forget the settings.
+    iphone.engine.stop();
+    iphone.saved = null;
+    const statuses = iphone.statuses.length;
+    await running;
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(iphone.saved).toBeNull();
+    expect(patches(gh).length).toBe(before);
+    expect(iphone.statuses.length).toBe(statuses);
+  });
+
+  it('« Déconnecter » pendant la connexion : le jeton n’est pas enregistré, aucun gist créé', async () => {
+    const gh = new FakeGitHub().addToken(TOKEN, 'utilisateur-test');
+    const dev = new Device('iphone1', gh);
+    const connecting = dev.engine.connect();
+    dev.engine.stop();
+    await connecting;
+    expect(dev.saved).toBeNull();
+    expect(gh.gists.size).toBe(0);
+  });
+
+  it('jeton révoqué pendant l’usage (401) : plus aucun essai automatique, le bouton réessaie', async () => {
+    const { gh, iphone, id } = setup();
+    await iphone.engine.connect();
+    iphone.tap(id, 2);
+    gh.failWith = [401];
+    await iphone.engine.syncNow();
+    expect(iphone.phase).toBe('error');
+    expect(iphone.statuses.at(-1)?.message).toMatch(/Jeton refusé/);
+
+    const calls = gh.calls.length;
+    iphone.clock += 3_600_000;
+    await iphone.engine.wake(); // app shown again, network back…
+    iphone.tap(id, 1);
+    iphone.engine.notifyChange(); // …more tasbih…
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    iphone.engine.flush(); // …app hidden
+    expect(gh.calls.length).toBe(calls);
+
+    // « Synchroniser maintenant » (or a new key): everything leaves, nothing lost.
+    await iphone.engine.syncNow();
+    expect(iphone.phase).toBe('ok');
+    expect(fileTotal(gh, iphone.saved!.gistId!, 'iphone1', id)).toBe(3);
+  });
+
+  it('limite de GitHub avec « Retry-After » : aucun essai avant l’heure indiquée, puis tout part seul', async () => {
+    const { gh, iphone, id } = setup();
+    await iphone.engine.connect();
+    iphone.tap(id, 2);
+    gh.failWith = [{ status: 429, headers: { 'retry-after': '300' } }];
+    await iphone.engine.syncNow();
+    expect(iphone.statuses.at(-1)?.message).toMatch(/attendre \(environ 5 min\)/);
+
+    const calls = gh.calls.length;
+    iphone.clock += 120_000;
+    await iphone.engine.wake(); // app shown again: too early
+    iphone.engine.flush(); // app hidden: too early as well
+    expect(gh.calls.length).toBe(calls);
+
+    // Nobody touches the app: the planned retry sends the tasbih once the wait is over.
+    iphone.clock += 181_000;
+    await vi.advanceTimersByTimeAsync(301_000);
+    expect(iphone.phase).toBe('ok');
+    expect(fileTotal(gh, iphone.saved!.gistId!, 'iphone1', id)).toBe(2);
+  });
+
+  it('quota de GitHub épuisé (x-ratelimit-reset) : on attend la remise à zéro du quota', async () => {
+    const { gh, iphone, id } = setup();
+    await iphone.engine.connect();
+    iphone.tap(id, 1);
+    const reset = Math.floor(iphone.clock / 1000) + 600;
+    gh.failWith = [{ status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) } }];
+    await iphone.engine.syncNow();
+    expect(iphone.statuses.at(-1)?.message).toMatch(/attendre \(environ 10 min\)/);
+
+    const calls = gh.calls.length;
+    iphone.clock += 590_000;
+    await iphone.engine.wake();
+    expect(gh.calls.length).toBe(calls);
+    iphone.clock += 11_000;
+    await iphone.engine.wake();
+    expect(iphone.phase).toBe('ok');
+  });
+
+  it('erreurs de GitHub répétées (500) : l’attente double à chaque échec, puis tout repart', async () => {
+    const { gh, iphone, id } = setup();
+    await iphone.engine.connect();
+    iphone.tap(id, 1);
+    gh.failWith = [500, 500];
+    await iphone.engine.syncNow(); // 1st failure: 30 s
+    expect(iphone.statuses.at(-1)?.message).toMatch(/Erreur GitHub 500/);
+
+    let calls = gh.calls.length;
+    iphone.clock += 20_000;
+    await iphone.engine.wake();
+    expect(gh.calls.length).toBe(calls);
+    iphone.clock += 11_000;
+    await iphone.engine.wake(); // 2nd failure: 60 s
+    expect(gh.calls.length).toBe(calls + 1);
+    expect(iphone.phase).toBe('error');
+
+    calls = gh.calls.length;
+    iphone.clock += 45_000;
+    await iphone.engine.wake();
+    expect(gh.calls.length).toBe(calls);
+    iphone.clock += 16_000;
+    await iphone.engine.wake();
+    expect(iphone.phase).toBe('ok');
+    expect(fileTotal(gh, iphone.saved!.gistId!, 'iphone1', id)).toBe(1);
+  });
+
+  it('deux gists de synchronisation (créés au même moment) : tout le monde rejoint le plus ancien, sans perte', async () => {
+    const gh = new FakeGitHub().addToken(TOKEN, 'utilisateur-test');
+    const older = gh.createGist('utilisateur-test', GIST_DESCRIPTION, { [GIST_README]: '# Tasbih' });
+    const newer = gh.createGist('utilisateur-test', GIST_DESCRIPTION, { [GIST_README]: '# Tasbih' });
+    const iphone = new Device('iphone1', gh, TOKEN, older.id);
+    const pc = new Device('pc1', gh, TOKEN, newer.id);
+    // A third device, not reopened since, whose file only exists in the newer gist.
+    const ipad = new Device('ipad1', gh, TOKEN, newer.id);
+
+    const a = createDhikr(iphone.ledger, 'iphone1', { ar: 'سُبْحَانَ اللَّهِ', tr: 'Subḥāna-llāh', cycle: 33, goal: 70_000 }, T0, 'subhanallah', 'ep1');
+    const b = createDhikr(pc.ledger, 'pc1', { ar: 'الْحَمْدُ لِلَّهِ', tr: 'Al-ḥamdu li-llāh', cycle: 33, goal: 0 }, T0, 'hamd-pc', 'ep2');
+    const c = createDhikr(ipad.ledger, 'ipad1', { ar: 'أَسْتَغْفِرُ اللَّهَ', tr: 'Astaghfiru-llāh', cycle: 100, goal: 0 }, T0, 'istighfar-ipad', 'ep3');
+    iphone.tap(a.id, 10);
+    pc.tap(b.id, 5);
+    ipad.tap(c.id, 7);
+    newer.files[deviceFileName('ipad1')] = {
+      filename: deviceFileName('ipad1'),
+      content: JSON.stringify({ app: 'tasbih', format: 1, device: 'ipad1', ledger: ipad.ledger }),
+    };
+
+    await iphone.engine.syncNow();
+    await pc.engine.syncNow(); // moves to the older gist and brings what was only in the newer one
+    await iphone.engine.syncNow();
+
+    expect(iphone.saved!.gistId).toBe(older.id);
+    expect(pc.saved!.gistId).toBe(older.id);
+    for (const dev of [iphone, pc]) {
+      expect(totalOf(dev.ledger, a.id)).toBe(10);
+      expect(totalOf(dev.ledger, b.id)).toBe(5);
+      expect(totalOf(dev.ledger, c.id)).toBe(7);
+    }
+    // Nothing is deleted: the newer gist stays as it was (a device not reopened yet may still write there).
+    expect(gh.gists.has(newer.id)).toBe(true);
+  });
+
+  it('deux appareils connectés au même instant : un seul gist au final pour les deux', async () => {
+    const gh = new FakeGitHub().addToken(TOKEN, 'utilisateur-test');
+    const iphone = new Device('iphone1', gh);
+    const pc = new Device('pc1', gh);
+    const a = createDhikr(iphone.ledger, 'iphone1', { ar: 'سُبْحَانَ اللَّهِ', tr: 'Subḥāna-llāh', cycle: 33, goal: 70_000 }, T0, 'subhanallah', 'ep1');
+    iphone.tap(a.id, 4);
+
+    await Promise.all([iphone.engine.connect(), pc.engine.connect()]);
+    // Both saw no gist and made one each…
+    expect(gh.gistsOf('utilisateur-test')).toHaveLength(2);
+    // …but they kept the same one.
+    expect(pc.saved!.gistId).toBe(iphone.saved!.gistId);
+    await pc.engine.syncNow();
+    expect(totalOf(pc.ledger, a.id)).toBe(4);
   });
 });

@@ -1,4 +1,4 @@
-import { expect, isPhone, pastDays, seed, seededLedger, test } from './helpers';
+import { expect, isPhone, pastDays, ready, seed, seededLedger, test } from './helpers';
 
 // 20 days of history before Friday 4 December 2026, ~52 tasbih per minute.
 const VALUES = [900, 1100, 1000, 0, 1300, 950, 1000, 1200, 800, 1000, 1050, 0, 1400, 1000, 990, 1100, 1000, 700, 1250, 1000];
@@ -18,6 +18,7 @@ test('part du jour calculée pour finir à la date choisie', async ({ page }) =>
 
 test('écran Progrès : assistant, 7 jours, régularité, appareils', async ({ page }) => {
   await page.goto('/');
+  await ready(page);
   // One tasbih on this device: the history then comes from two devices.
   if (!isPhone(test.info())) await page.keyboard.press('Space');
   else await page.locator('#tap').tap({ position: { x: 200, y: 640 } });
@@ -46,6 +47,7 @@ test('PC : le panneau de progrès reste affiché à côté du compteur', async (
   const side = page.locator('#side');
   await expect(side).toBeVisible();
   await expect(side).toContainText(/Il reste 51\s260/);
+  await ready(page);
   await page.keyboard.press('Space');
   await expect(side.locator('.stat-value').first()).toHaveText('1', { timeout: 3_000 });
 });

@@ -22,13 +22,21 @@ export interface SyncHost {
   /** Replace the live ledger by a merged one (called synchronously after a merge). */
   setLedger(merged: Ledger): void;
   onStatus(status: SyncStatus): void;
+  /** The first answer arrived (data, or a failure): what the page starts from is known. */
+  onLoaded?(): void;
   now(): number;
 }
 
 export interface SyncEngine {
   readonly kind: 'gist' | 'claude';
   readonly status: SyncStatus;
+  /** Asked by the person (button, connection): synchronise now, even after an error. */
   syncNow(): Promise<void>;
+  /**
+   * Something suggests a synchronisation (app shown again, network back): done unless
+   * the service asked to wait, or refused the key (then only the person can retry).
+   */
+  wake(): Promise<void>;
   /** A local change happened: schedule a write (throttled). */
   notifyChange(): void;
   /** The app is being hidden or closed: send what is pending right away. */
@@ -79,6 +87,8 @@ export class GistError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** When GitHub said when to come back (Retry-After, rate-limit reset): that time, in ms. */
+    readonly retryAt: number | null = null,
   ) {
     super(message);
   }
@@ -94,6 +104,7 @@ interface GistFile {
 interface GistResponse {
   id: string;
   description: string | null;
+  created_at?: string;
   files: Record<string, GistFile | null>;
 }
 
@@ -102,6 +113,32 @@ export function deviceFileName(replicaId: string): string {
 }
 
 const DEVICE_FILE_RE = /^tasbih-[0-9a-z-]{1,40}\.json$/;
+
+/** Waiting times after a failure (GitHub's advice: at least a minute after a limit, growing). */
+export const RETRY = {
+  firstMs: 30_000,
+  maxMs: 15 * 60_000,
+  limitMs: 60_000,
+  /** Never wait longer than this, whatever a header says (a wrong clock must not stop syncing for days). */
+  ceilingMs: 60 * 60_000,
+  offlineMs: 60_000,
+} as const;
+
+/**
+ * Two devices connected for the first time at the same moment can each create a gist.
+ * Everyone then uses the oldest one (then the smallest id): the same choice on every device.
+ */
+function canonicalGist(list: GistResponse[]): GistResponse | null {
+  const time = (g: GistResponse) => {
+    const t = g.created_at ? Date.parse(g.created_at) : NaN;
+    return Number.isFinite(t) ? t : Number.MAX_SAFE_INTEGER;
+  };
+  let best: GistResponse | null = null;
+  for (const g of list) {
+    if (!best || time(g) < time(best) || (time(g) === time(best) && g.id < best.id)) best = g;
+  }
+  return best;
+}
 
 export class GistSync implements SyncEngine {
   readonly kind = 'gist' as const;
@@ -113,6 +150,14 @@ export class GistSync implements SyncEngine {
   private dirty = false;
   private stopped = false;
   private lastPushed = 0;
+  /** Failures in a row (the waiting time doubles with each one). */
+  private failures = 0;
+  /** No automatic attempt before this time (ms). */
+  private notBefore = 0;
+  /** The key was refused: only the person can try again (button, new key). */
+  private keyRefused = false;
+  /** Looked once for a duplicate sync gist since this engine started. */
+  private checkedDuplicates = false;
   private readonly throttleMs: number;
 
   constructor(private readonly deps: GistDeps) {
@@ -135,13 +180,19 @@ export class GistSync implements SyncEngine {
     try {
       const res = await this.call('GET', '/user');
       const user = (await res.json()) as { login?: string };
+      if (this.stopped) return;
       const scopes = res.headers.get('x-oauth-scopes');
       if (scopes !== null && !scopes.split(',').map((s) => s.trim()).includes('gist')) {
         throw new GistError(403, 'Ce jeton n’a pas le droit « gist ».');
       }
       this.config.login = typeof user.login === 'string' ? user.login : null;
-      if (!this.config.gistId) this.config.gistId = await this.findGist();
-      this.deps.saveConfig(this.config);
+      if (!this.config.gistId) {
+        const id = await this.findGist();
+        if (this.stopped) return;
+        this.config.gistId = id;
+        this.checkedDuplicates = true; // findGist just chose among all of them
+      }
+      this.save();
     } catch (e) {
       this.fail(e);
       throw e;
@@ -151,32 +202,32 @@ export class GistSync implements SyncEngine {
 
   syncNow(): Promise<void> {
     if (this.stopped) return Promise.resolve();
-    if (this.running) {
-      this.again = true;
-      return this.running;
+    // The person asked: errors and waiting times are forgiven once.
+    this.keyRefused = false;
+    this.notBefore = 0;
+    return this.start();
+  }
+
+  wake(): Promise<void> {
+    if (this.stopped || this.keyRefused) return Promise.resolve();
+    const wait = this.notBefore - this.deps.host.now();
+    if (wait > 0) {
+      if (this.dirty) this.schedule(wait);
+      return Promise.resolve();
     }
-    this.running = this.run().finally(() => {
-      this.running = null;
-      if (this.again && !this.stopped) {
-        this.again = false;
-        void this.syncNow();
-      }
-    });
-    return this.running;
+    return this.start();
   }
 
   notifyChange(): void {
     this.dirty = true;
-    if (this.timer || this.stopped) return;
-    const wait = Math.max(2_000, this.throttleMs - (this.deps.host.now() - this.lastPushed));
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.syncNow();
-    }, wait);
+    if (this.timer || this.stopped || this.keyRefused) return;
+    const now = this.deps.host.now();
+    this.schedule(Math.max(2_000, this.throttleMs - (now - this.lastPushed), this.notBefore - now));
   }
 
   flush(): void {
-    if (!this.dirty || !this.config.gistId || this.stopped) return;
+    if (!this.dirty || !this.config.gistId || this.stopped || this.keyRefused) return;
+    if (this.notBefore > this.deps.host.now()) return; // GitHub asked to wait: the tasbih stay here for now.
     // Our own file only: safe to send without reading first.
     const body = this.patchBody(this.deps.host.getLedger());
     this.dirty = false;
@@ -202,48 +253,115 @@ export class GistSync implements SyncEngine {
     this.timer = null;
   }
 
-  private async run(): Promise<void> {
-    if (!this.config.gistId) {
-      try {
-        this.config.gistId = await this.findGist();
-        this.deps.saveConfig(this.config);
-      } catch (e) {
-        this.fail(e);
-        return;
-      }
+  private start(): Promise<void> {
+    if (this.running) {
+      this.again = true;
+      return this.running;
     }
-    this.setStatus('syncing', 'Synchronisation…');
-    try {
-      const gist = await this.readGist(this.config.gistId!);
-      const remotes: unknown[] = [];
-      let mine: Ledger | null = null;
-      for (const [name, file] of Object.entries(gist.files)) {
-        if (!file || !DEVICE_FILE_RE.test(name)) continue;
-        const content = file.truncated && file.raw_url ? await this.fetchRaw(file.raw_url) : (file.content ?? '');
-        const parsed = parsePayload(content);
-        if (parsed === null) continue;
-        remotes.push(parsed);
-        if (name === deviceFileName(this.deps.replicaId)) mine = sanitizeLedger(parsed);
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.running = this.run().finally(() => {
+      this.running = null;
+      if (this.again && !this.stopped) {
+        this.again = false;
+        void this.wake();
       }
+    });
+    return this.running;
+  }
+
+  private schedule(wait: number): void {
+    if (this.stopped) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.wake();
+    }, wait);
+  }
+
+  /** Never writes the settings once stopped: « Déconnecter » must not be undone by a late answer. */
+  private save(): void {
+    if (!this.stopped) this.deps.saveConfig(this.config);
+  }
+
+  private async run(): Promise<void> {
+    try {
+      if (!this.config.gistId) {
+        const id = await this.findGist();
+        if (this.stopped) return;
+        this.config.gistId = id;
+        this.checkedDuplicates = true;
+        this.save();
+      }
+      this.setStatus('syncing', 'Synchronisation…');
+      const remotes: unknown[] = [];
+      if (!this.checkedDuplicates) {
+        // Once per start: if another device made a second sync gist, everyone moves to the
+        // oldest one; what was only in the other gist comes along.
+        const canonical = canonicalGist(await this.listSyncGists());
+        if (this.stopped) return;
+        if (canonical && canonical.id !== this.config.gistId) {
+          const left = await this.readDeviceFiles(this.config.gistId!).catch((e: unknown) => {
+            if (e instanceof GistError && e.status === 404) return null;
+            throw e;
+          });
+          if (this.stopped) return;
+          if (left) remotes.push(...left.all);
+          this.config.gistId = canonical.id;
+          this.save();
+        }
+        this.checkedDuplicates = true;
+      }
+      const { all, mine } = await this.readDeviceFiles(this.config.gistId!);
+      if (this.stopped) return;
+      remotes.push(...all);
       const merged = absorb(this.deps.host, remotes);
       // Our file is rewritten only when it does not already hold everything we know.
       if (!mine || !ledgerEquals(mine, merged)) {
         this.dirty = false;
         await this.call('PATCH', `/gists/${this.config.gistId}`, this.patchBody(this.deps.host.getLedger()));
+        if (this.stopped) return;
         this.lastPushed = this.deps.host.now();
       }
+      this.failures = 0;
+      this.notBefore = 0;
       this.config.lastSync = this.deps.host.now();
-      this.deps.saveConfig(this.config);
+      this.save();
       this.setStatus('ok', 'Synchronisé');
     } catch (e) {
+      if (this.stopped) return;
       if (e instanceof GistError && e.status === 404) {
         // The gist was deleted: a new one will be created on the next attempt.
         this.config.gistId = null;
-        this.deps.saveConfig(this.config);
+        this.save();
       }
       this.dirty = true;
+      this.backOff(e);
       this.fail(e);
     }
+  }
+
+  /** After a failure: when may the next automatic attempt happen? */
+  private backOff(e: unknown): void {
+    const now = this.deps.host.now();
+    const status = e instanceof GistError ? e.status : -1;
+    if (status === 401) {
+      this.keyRefused = true;
+      return;
+    }
+    if (status === 404) return; // nothing to wait for: the next attempt makes a new gist
+    if (status === 0) {
+      // No network: costs GitHub nothing. Retry later even if the browser never says « online ».
+      this.schedule(RETRY.offlineMs);
+      return;
+    }
+    this.failures += 1;
+    let wait = Math.min(RETRY.firstMs * 2 ** (this.failures - 1), RETRY.maxMs);
+    if (status === 403 || status === 429) wait = Math.max(wait, RETRY.limitMs);
+    if (e instanceof GistError && e.retryAt !== null) wait = Math.max(wait, e.retryAt - now);
+    wait = Math.min(wait, RETRY.ceilingMs);
+    this.notBefore = now + wait;
+    if (this.dirty) this.schedule(wait);
   }
 
   private patchBody(ledger: Ledger): string {
@@ -251,25 +369,47 @@ export class GistSync implements SyncEngine {
     return JSON.stringify({ files: { [deviceFileName(this.deps.replicaId)]: { content: JSON.stringify(payload) } } });
   }
 
-  private async findGist(): Promise<string> {
+  /** Every sync gist of the account (normally one). */
+  private async listSyncGists(): Promise<GistResponse[]> {
+    const found: GistResponse[] = [];
     for (let page = 1; page <= 5; page++) {
       const res = await this.call('GET', `/gists?per_page=100&page=${page}`);
       const list = (await res.json()) as GistResponse[];
-      const found = list.find((g) => g.description === GIST_DESCRIPTION && g.files && GIST_README in g.files);
-      if (found) return found.id;
+      if (!Array.isArray(list)) break;
+      found.push(...list.filter((g) => g && typeof g.id === 'string' && g.description === GIST_DESCRIPTION && g.files && GIST_README in g.files));
       if (list.length < 100) break;
     }
+    return found;
+  }
+
+  private async findGist(): Promise<string> {
+    const existing = canonicalGist(await this.listSyncGists());
+    if (existing) return existing.id;
     const created = await this.call(
       'POST',
       '/gists',
       JSON.stringify({ description: GIST_DESCRIPTION, public: false, files: { [GIST_README]: { content: README_TEXT } } }),
     );
-    return ((await created.json()) as GistResponse).id;
+    const id = ((await created.json()) as GistResponse).id;
+    // Another device may have created one at the same moment: everyone keeps the oldest.
+    return canonicalGist(await this.listSyncGists())?.id ?? id;
   }
 
-  private async readGist(id: string): Promise<GistResponse> {
+  /** The device files of a gist (parsed), and ours among them. */
+  private async readDeviceFiles(id: string): Promise<{ all: unknown[]; mine: Ledger | null }> {
     const res = await this.call('GET', `/gists/${id}`);
-    return (await res.json()) as GistResponse;
+    const gist = (await res.json()) as GistResponse;
+    const all: unknown[] = [];
+    let mine: Ledger | null = null;
+    for (const [name, file] of Object.entries(gist.files ?? {})) {
+      if (!file || !DEVICE_FILE_RE.test(name)) continue;
+      const content = file.truncated && file.raw_url ? await this.fetchRaw(file.raw_url) : (file.content ?? '');
+      const parsed = parsePayload(content);
+      if (parsed === null) continue;
+      all.push(parsed);
+      if (name === deviceFileName(this.deps.replicaId)) mine = sanitizeLedger(parsed);
+    }
+    return { all, mine };
   }
 
   private async fetchRaw(url: string): Promise<string> {
@@ -295,13 +435,35 @@ export class GistSync implements SyncEngine {
       throw new GistError(0, 'Pas de connexion internet.');
     }
     if (res.ok) return res;
-    if (res.status === 401) throw new GistError(401, 'Jeton refusé (expiré ou révoqué).');
+    if (res.status === 401) throw new GistError(401, 'Jeton refusé (expiré ou révoqué). Touche « Synchroniser maintenant » ou reconnecte cet appareil avec un nouveau jeton.');
     if (res.status === 403 || res.status === 429) {
-      const limited = res.headers.get('x-ratelimit-remaining') === '0' || res.status === 429;
-      throw new GistError(res.status, limited ? 'GitHub demande d’attendre un peu.' : 'Accès refusé par GitHub.');
+      const retryAt = this.retryAt(res);
+      const text = await res.text().catch(() => '');
+      const limited = res.status === 429 || retryAt !== null || /rate limit/i.test(text);
+      if (!limited) throw new GistError(403, 'Accès refusé par GitHub.');
+      const wait = Math.max(RETRY.limitMs, (retryAt ?? 0) - this.deps.host.now());
+      const minutes = Math.ceil(Math.min(wait, RETRY.ceilingMs) / 60_000);
+      throw new GistError(res.status, `GitHub demande d’attendre (environ ${minutes} min). Les tasbih restent sur l’appareil et partiront ensuite.`, retryAt);
     }
     if (res.status === 404) throw new GistError(404, 'Gist introuvable.');
     throw new GistError(res.status, `Erreur GitHub ${res.status}.`);
+  }
+
+  /** Retry-After (seconds or a date), or the reset of an exhausted rate limit. */
+  private retryAt(res: Response): number | null {
+    const now = this.deps.host.now();
+    const after = res.headers.get('retry-after');
+    if (after !== null) {
+      const seconds = Number(after);
+      if (Number.isFinite(seconds) && seconds >= 0) return now + seconds * 1000;
+      const date = Date.parse(after);
+      if (Number.isFinite(date)) return date;
+    }
+    if (res.headers.get('x-ratelimit-remaining') === '0') {
+      const reset = Number(res.headers.get('x-ratelimit-reset'));
+      if (Number.isFinite(reset) && reset > 0) return reset * 1000;
+    }
+    return null;
   }
 
   private fail(e: unknown): void {
@@ -310,6 +472,7 @@ export class GistSync implements SyncEngine {
   }
 
   private setStatus(phase: SyncPhase, message: string): void {
+    if (this.stopped) return;
     this.status = { phase, message, lastSync: this.config.lastSync };
     this.deps.host.onStatus(this.status);
   }

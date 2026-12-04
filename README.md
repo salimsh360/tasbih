@@ -4,6 +4,8 @@ Tasbih est une application web installable (PWA). Elle marche hors ligne, sur l'
 
 - **Compter sans regarder.** Tout l'écran sous la barre du haut est une zone de comptage. Un tasbih compte dès que le doigt touche l'écran, sans attendre qu'il se relève. Un rebond du doigt ne compte pas deux fois (réglable).
 - **Le chapelet à l'écran.** 33 perles, l'imam et le pompon. Un tour se termine à 33 (ou 99, 100…), avec un signal discret.
+- **Des dhikr prêts.** Taḥmīd (Al-ḥamdu li-llāh), takbīr (Allāhu akbar) et istighfār (Astaghfiru-llāh) sont dans « Mes dhikr » dès le départ, à côté du tien. Un dhikr d'office que tu supprimes ne revient pas.
+- **Un compteur de séance par appareil.** Le bouton ↺ en haut le remet à 0 (touche N sur PC). Le total vers 70 000 continue et reste synchronisé.
 - **Ne rien perdre.**
   - Chaque tasbih est enregistré tout de suite, avec une copie de secours.
   - Le bouton annuler retire le dernier tasbih.
@@ -32,7 +34,7 @@ Le plus dur est de ne pas perdre le compte, et c'est le rôle de l'app. Elle aju
 
 ### Sur iPhone (Safari)
 
-1. Ouvre l'adresse de l'app dans **Safari**.
+1. Ouvre **https://salimsh360.github.io/tasbih/** dans **Safari**.
 2. Touche **Partager**, puis **Sur l'écran d'accueil**, puis **Ajouter**.
 3. Ouvre ensuite Tasbih **depuis son icône**. L'app est alors en plein écran et marche hors ligne. Surtout, iOS y garde tes données durablement.
 
@@ -42,7 +44,7 @@ Astuce : glisse l'icône dans le Dock pour l'avoir toujours sous le pouce.
 
 ### Sur PC (Chrome ou Edge)
 
-1. Ouvre l'adresse de l'app.
+1. Ouvre **https://salimsh360.github.io/tasbih/**.
 2. Clique sur l'icône d'installation à droite de la barre d'adresse, ou sur menu › « Installer Tasbih ».
 3. L'app s'ouvre dans sa propre fenêtre. Épingle-la à la barre des tâches.
 
@@ -51,6 +53,8 @@ Astuce : glisse l'icône dans le Dock pour l'avoir toujours sous le pouce.
 | Espace, Entrée, ↑, →, + | compter |
 | Retour arrière, Suppr, ↓, ←, −, Ctrl+Z | annuler le dernier |
 | F, puis Échap | entrer dans le mode concentration, puis en sortir |
+| N | nouvelle séance : compteur de séance à 0, le total continue |
+| 1 … 9 | choisir le dhikr à cette place dans « Mes dhikr » |
 | P | ouvrir les progrès |
 | D | ouvrir mes dhikr |
 
@@ -62,6 +66,12 @@ La même app existe en **page claude.ai**, un seul fichier construit par `npm ru
 
 Elle a besoin d'internet. Pour compter hors ligne, utilise la version installée.
 
+Ce qu'il faut savoir sur cette version :
+
+- claude.ai ne garde rien sur l'appareil. À l'ouverture, l'app attend donc les compteurs de ton compte, au plus 10 secondes, avant de proposer l'accueil. Elle ne crée pas de deuxième copie de ton dhikr.
+- Chaque visite où tu comptes laisse un petit document dans ton compte. L'app range seule les anciens documents (plus de 24 h et déjà repris), mais l'historique grossit un peu à chaque visite. Elle te prévient au-delà de 180 Ko.
+- Pour un usage quotidien sur des mois, préfère la version installée. Tu y passes tes compteurs avec **Sauvegarde › Copier mon code**, puis « Fusionner ce code » sur la version installée.
+
 ## Synchroniser l'iPhone et le PC
 
 Au choix, dans **Réglages › Synchroniser iPhone et PC** :
@@ -71,7 +81,10 @@ Au choix, dans **Réglages › Synchroniser iPhone et PC** :
    - Colle-le dans l'app, puis fais la même chose sur l'autre appareil.
    - L'app crée un **gist secret** « Tasbih — synchronisation », avec un fichier par appareil.
    - Rythme : à l'ouverture, au retour au premier plan, toutes les 45 s pendant le dhikr, et à la fermeture.
-   - Le jeton reste sur l'appareil.
+   - Le jeton reste sur l'appareil. « Déconnecter cet appareil » l'efface pour de bon, même si un envoi était en cours.
+   - Si GitHub demande d'attendre (limite d'appels), l'app attend le temps indiqué, puis réessaie seule. En cas d'erreur de GitHub, l'attente double à chaque échec (30 s, 1 min, 2 min… jusqu'à 15 min). Tes tasbih restent sur l'appareil en attendant.
+   - Si le jeton est refusé (expiré ou révoqué), l'app arrête d'essayer et te le dit. Touche « Synchroniser maintenant » ou reconnecte-toi avec un nouveau jeton.
+   - Deux appareils connectés pour la première fois au même moment peuvent créer deux gists. Ils se retrouvent seuls dans le plus ancien, sans perte.
 2. **Code de transfert (sans compte)**
    - Dans **Sauvegarde**, touche « Copier mon code » sur un appareil.
    - Colle ce code sur l'autre appareil, puis touche « Fusionner ce code ».
@@ -88,6 +101,13 @@ Quand deux appareils se rencontrent, on garde pour chacun la version la plus ré
 
 Une annulation est enregistrée comme un retrait, pas comme une suppression. C'est le principe des CRDT : ça marche hors ligne et dans n'importe quel ordre.
 
+Les autres cas :
+
+- **Remise à zéro.** Elle vaut pour tous les appareils, même si l'un d'eux modifie le dhikr au même moment. Deux remises à zéro faites en même temps sur deux appareils n'en font qu'une.
+- **Corriger le total.** La correction la plus récente remplace la précédente. Les tasbih faits après elle, sur n'importe quel appareil, s'y ajoutent normalement.
+- **Compteur de séance.** Il reste propre à chaque appareil et n'est pas synchronisé : c'est le total qui l'est.
+- **Deux fenêtres de l'app sur le même PC.** Chacune compte sous son propre identifiant d'appareil, donc rien ne s'écrase.
+
 ## Pour le développeur
 
 Tu viens de Java, Spring Boot et Angular. Voici les choix et leurs raisons.
@@ -95,7 +115,7 @@ Tu viens de Java, Spring Boot et Angular. Voici les choix et leurs raisons.
 | Question | Choix | Pourquoi |
 |---|---|---|
 | Natif, Rust, Flutter ? | **PWA** (une seule base de code) | Le goulot, c'est le doigt : un tasbih coûte moins d'une milliseconde de calcul. Une PWA tourne sur iPhone et PC, s'installe sans App Store et marche hors ligne. Rust ou WebAssembly ajouteraient du poids sans rien gagner. |
-| Angular ? | **TypeScript sans framework**, avec Vite | Un seul écran principal : environ 90 Ko de JavaScript (31 Ko compressés) et un démarrage instantané. La structure reste familière (voir le tableau suivant). |
+| Angular ? | **TypeScript sans framework**, avec Vite | Un seul écran principal : environ 100 Ko de JavaScript (36 Ko compressés) et un démarrage instantané. La structure reste familière (voir le tableau suivant). |
 | Données | **Journal CRDT** dans `localStorage`, avec une copie de secours | Écriture synchrone à chaque tasbih, et récupération automatique si la copie principale est abîmée. L'app demande aussi `navigator.storage.persist()`. |
 | Serveur ? | **Aucun** | La synchronisation passe par GitHub (gist secret) ou par claude.ai. Il n'y a rien à héberger ni à payer, et aucune donnée chez un tiers sans ton accord. |
 | Sécurité | CSP stricte, Trusted Types | Aucun script, aucun style en ligne et aucun autre domaine, sauf l'API GitHub si tu l'actives. Pas de police ni de mesure d'audience externes. |
@@ -125,9 +145,11 @@ npm run build                  # dist/ (site) et dist-artifact/index.html (versi
 npm run icons                  # régénère les icônes et les écrans de lancement
 ```
 
-Pour héberger l'app, copie `dist/` sur n'importe quel hébergement statique en **HTTPS** : GitHub Pages, Cloudflare Pages ou Netlify. Le HTTPS est obligatoire pour l'installation et le mode hors ligne. Toutes les adresses sont relatives, donc un sous-dossier fonctionne.
+L'app est publiée sur **GitHub Pages** : https://salimsh360.github.io/tasbih/. Le workflow `.github/workflows/pages.yml` construit `dist/` et le publie à chaque envoi sur `main`, après la vérification complète.
 
-La CI (`.github/workflows/tasbih.yml`) lance `scripts/verify.mjs` à chaque envoi, avec Chromium et WebKit. Elle ne publie rien.
+Pour héberger l'app ailleurs, copie `dist/` sur n'importe quel hébergement statique en **HTTPS** (Cloudflare Pages, Netlify…). Le HTTPS est obligatoire pour l'installation et le mode hors ligne. Toutes les adresses sont relatives, donc un sous-dossier fonctionne.
+
+La CI (`.github/workflows/ci.yml`) lance `scripts/verify.mjs` à chaque envoi, avec Chromium et WebKit.
 
 ## Limites connues
 
@@ -140,6 +162,8 @@ La CI (`.github/workflows/tasbih.yml`) lance `scripts/verify.mjs` à chaque envo
   - Restent à vérifier sur l'appareil : le retour haptique, l'écran de lancement et la couleur de la barre d'état sous iOS 26.
 - **Écran allumé.** Sur iPhone, il faut iOS 18.4 ou plus récent, avec l'app installée sur l'écran d'accueil. Avant, Safari ignorait la demande dans les apps installées.
 - **Synchronisation GitHub.** Un gist secret n'apparaît nulle part publiquement. Il reste lisible par quelqu'un qui connaîtrait son adresse, et il ne contient que tes compteurs.
+  - Un appareil resté ouvert sur un gist en double ne rejoint le bon gist qu'à sa prochaine ouverture. Rien n'est perdu, la mise en commun attend juste ce moment.
+- **Version claude.ai.** Elle ne garde rien sur l'appareil. Chaque visite où tu comptes ajoute un document à ton compte, et l'historique grossit un peu à chaque fois. Pour un usage de tous les jours, préfère la version installée (voir plus haut).
 
 ## Licence
 

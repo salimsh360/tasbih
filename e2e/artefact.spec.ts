@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { Ledger } from '../src/core/ledger';
 import { totalOf } from '../src/core/ledger';
-import { expect, test } from './helpers';
+import { expect, seededLedger, test } from './helpers';
 
 /**
  * The claude.ai version is one HTML file shown in a sandboxed frame (scripts allowed,
@@ -30,7 +30,7 @@ async function openInFrame(page: Page, html: string): Promise<void> {
  * `db.collection(path).doc(id).set()` and `onSnapshot()`, `downloads.save()`. The frame reports
  * every write and saved file to the test page (postMessage), and starts from `docs`.
  */
-function withClaudeRuntime(html: string, docs: Record<string, unknown>): string {
+function withClaudeRuntime(html: string, docs: Record<string, unknown>, answerMs = 50): string {
   const runtime = `<script>(() => {
     const docs = new Map(Object.entries(${JSON.stringify(docs).replace(/</g, '\\u003c')}));
     const listeners = new Set();
@@ -51,7 +51,7 @@ function withClaudeRuntime(html: string, docs: Record<string, unknown>): string 
       onSnapshot: (next) => {
         const l = { path, next };
         listeners.add(l);
-        setTimeout(() => next(snap(path)), 50);
+        setTimeout(() => next(snap(path)), ${answerMs});
         return () => listeners.delete(l);
       },
     }) };
@@ -138,4 +138,27 @@ test('version artefact avec le compte Claude : les tasbih sont enregistrés, ret
   const saved = (await messages(page)).find((m) => m.kind === 'download')!;
   expect(saved.filename).toMatch(/^tasbih-sauvegarde-\d{4}-\d{2}-\d{2}\.json$/);
   expect(JSON.parse(saved.data as string)).toMatchObject({ app: 'tasbih', format: 1 });
+});
+
+test('artefact sur un nouvel appareil : l’accueil attend les compteurs du compte (pas de deuxième copie du dhikr)', async ({ page }) => {
+  const html = readFileSync(ARTIFACT, 'utf8');
+  const fromIphone = {
+    app: 'tasbih',
+    format: 1,
+    device: 'iPhone',
+    updatedAt: '2026-12-04T08:00:00.000Z',
+    ledger: JSON.stringify(seededLedger({ adj: 120 })),
+  };
+  // claude.ai takes its time to answer (slow network).
+  await openInFrame(page, withClaudeRuntime(html, { 'data/users/u1/device-autreappareil': fromIphone }, 2_500));
+  const app = page.frameLocator('iframe');
+  await expect(app.locator('.hint')).toHaveText('Chargement de tes compteurs depuis claude.ai…');
+  await expect(app.locator('dialog.sheet')).toBeHidden();
+
+  // The account's counts arrive: no welcome to fill in, the same dhikr and total, plus the defaults.
+  await expect(app.locator('#count')).toHaveText('120');
+  await expect(app.locator('#dhikr-btn')).toContainText('Subḥāna-llāh');
+  await expect(app.locator('dialog.sheet')).toBeHidden();
+  await app.locator('#dhikr-btn').click();
+  await expect(app.locator('.dhikr-item')).toHaveCount(4);
 });

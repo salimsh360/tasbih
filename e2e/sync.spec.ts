@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { FakeGitHub } from '../tests/support/fake-github';
-import { expect, isPhone, newDevice, seed, seededLedger, test } from './helpers';
+import { expect, isPhone, newDevice, ready, seed, seededLedger, test } from './helpers';
 
 const TOKEN = 'ghp_' + 'A'.repeat(36);
 
@@ -25,6 +25,7 @@ async function routeGitHub(ctx: BrowserContext, gh: FakeGitHub): Promise<void> {
 
 /** A touch on the phone, the Enter key on the PC. */
 async function count(page: Page, n: number, gapMs = 0): Promise<void> {
+  await ready(page);
   for (let i = 0; i < n; i++) {
     if (isPhone(test.info())) await page.locator('#tap').tap({ position: { x: 200, y: 640 } });
     else await page.keyboard.press('Enter');

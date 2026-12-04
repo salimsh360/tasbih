@@ -5,12 +5,16 @@
  */
 import { dayKeyOf, hourOf, type DayKey } from './core/dates';
 import { fmtDuration, fmtInt, fmtPace, fmtPercent, toArabicDigits } from './core/format';
+import { ensureDefaults } from './core/defaults';
+import { isSafeId } from './core/ids';
 import { buildInsights, type Insight } from './core/insights';
 import {
+  correctionOf,
   createDhikr as createDef,
   dailyTotals,
   decrementTotal,
   deleteDhikr as deleteDef,
+  FIRST_EPOCH,
   hoursTotals,
   ledgerCovers,
   liveDhikrs,
@@ -60,6 +64,8 @@ export interface ProgressModel {
   hours: number[];
   insights: Insight[];
   devices: { replicaId: string; label: string; total: number }[];
+  /** What "Corriger le total" adds to the devices' tasbih (0 without correction). */
+  correction: number;
   summary: Summary;
   past: { epoch: string; endedAt: number; goal: number; total: number }[];
 }
@@ -72,6 +78,8 @@ export interface ImportResult {
 
 const BACKUP_EVERY_MS = 10 * 60_000;
 const SESSION_GAP_MS = 2 * 60_000;
+/** claude.ai version: how long the welcome waits for the account's data before showing. */
+const ACCOUNT_WAIT_MS = 10_000;
 
 export class TasbihApp {
   ledger: Ledger;
@@ -110,6 +118,15 @@ export class TasbihApp {
   /** A pointer press is in progress: its click (whatever its length) must not count a second time. */
   private pointerGesture = false;
   private session = { start: 0, last: 0, count: 0 };
+  /**
+   * Session counter of this device, per dhikr ("Séance"): reset with a button whenever the
+   * user starts a new sitting; never synchronised, unlike the total.
+   */
+  private seance: Record<string, number>;
+  /** The data this page starts from is there (claude.ai: the account's data has arrived). */
+  private dataReady = false;
+  /** Dhikr created by the welcome during this visit (to drop it if it duplicates one found later). */
+  private welcomeCreated: string | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private sideTimer: ReturnType<typeof setTimeout> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -131,8 +148,9 @@ export class TasbihApp {
     this.settings = store.loadSettings();
     this.replicaId = store.replicaId();
     this.lastBackupAt = store.loadMeta().backupAt;
+    this.seance = store.loadSeance();
     this.today = dayKeyOf(this.clock(), this.settings.dayStartHour);
-    const label = deviceLabel();
+    const label = this.deviceName();
     if (this.ledger.replicas[this.replicaId]?.label !== label && liveDhikrs(this.ledger).length > 0) {
       setReplicaLabel(this.ledger, this.replicaId, label, this.clock());
     }
@@ -146,11 +164,62 @@ export class TasbihApp {
     this.bindEvents();
     this.startSync();
 
-    if (!this.settings.onboarded) {
-      if (liveDhikrs(this.ledger).length > 0) this.updateSettings({ onboarded: true });
-      else openWelcome(this);
+    if (this.waitsForAccount()) {
+      // claude.ai keeps nothing on the device: wait for the account's data before offering
+      // the welcome (which would otherwise create a second copy of the user's dhikr).
+      this.ui.appEl.dataset.loading = 'true';
+      this.ui.hint.textContent = 'Chargement de tes compteurs depuis claude.ai…';
+      setTimeout(() => this.onDataReady(), ACCOUNT_WAIT_MS);
+    } else {
+      this.onDataReady();
     }
     if (this.loadSource === 'backup') this.toast('Données restaurées depuis la copie de secours.');
+  }
+
+  private waitsForAccount(): boolean {
+    return this.target === 'artifact' || claudeRuntime() !== null;
+  }
+
+  private deviceName(): string {
+    return this.store.isExtraWindow ? `${deviceLabel()} (autre fenêtre)` : deviceLabel();
+  }
+
+  /** The data to start from is there: welcome for a first visit, otherwise the default dhikr. */
+  private onDataReady(): void {
+    if (this.dataReady) return;
+    this.dataReady = true;
+    if (this.ui.appEl.dataset.loading) {
+      delete this.ui.appEl.dataset.loading;
+      this.ui.hint.textContent = this.hintText();
+    }
+    if (liveDhikrs(this.ledger).length > 0) {
+      if (!this.settings.onboarded) this.updateSettings({ onboarded: true });
+      this.addDefaults();
+    } else if (!this.sheet.isOpen) {
+      openWelcome(this);
+    }
+  }
+
+  /** Taḥmīd, takbīr and istighfār next to the user's own dhikr (see core/defaults). */
+  addDefaults(): void {
+    const added = ensureDefaults(this.ledger);
+    if (added.length === 0) return;
+    this.afterEdit();
+    this.toast('Istighfar, takbir et taḥmīd sont prêts dans « Mes dhikr ».', 4000);
+  }
+
+  /** End of the welcome: the chosen dhikr, then the default ones. */
+  finishWelcome(input: Partial<DhikrInput>, presetKey: string | null): void {
+    if (this.dhikrs().length === 0) {
+      const def = this.createDhikr(input, presetKey);
+      this.welcomeCreated = def.id;
+    }
+    if (!this.settings.onboarded) this.updateSettings({ onboarded: true });
+    this.addDefaults();
+  }
+
+  private hintText(): string {
+    return matchMedia('(pointer: coarse)').matches ? 'Touchez n’importe où pour compter' : 'Cliquez ou appuyez sur Espace pour compter';
   }
 
   // -------------------------------------------------------------------------
@@ -163,10 +232,11 @@ export class TasbihApp {
     const dhikrBtn = h('button', { class: 'pill', type: 'button', id: 'dhikr-btn', 'aria-haspopup': 'dialog', title: 'Mes dhikr' });
     const syncDot = h('span', { class: 'sync-dot', hidden: true, title: '' });
     const undoBtn = btn('Annuler le dernier tasbih', 'undo', 'undo-btn');
+    const seanceBtn = btn('Nouvelle séance : remettre le compteur de séance à 0 (le total continue)', 'reset', 'seance-btn');
     const focusBtn = btn('Mode concentration (écran noir)', 'moon', 'focus-btn');
     const statsBtn = btn('Progrès et statistiques', 'chart', 'stats-btn');
     const settingsBtn = btn('Réglages', 'sliders', 'settings-btn');
-    const header = h('header', { class: 'bar' }, dhikrBtn, h('div', { class: 'bar-actions' }, syncDot, undoBtn, focusBtn, statsBtn, settingsBtn));
+    const header = h('header', { class: 'bar' }, dhikrBtn, h('div', { class: 'bar-actions' }, syncDot, seanceBtn, undoBtn, focusBtn, statsBtn, settingsBtn));
 
     const hapticInput = h('input', { type: 'checkbox', switch: true, tabIndex: -1, 'aria-hidden': 'true' });
     const hapticLabel = h('label', { class: 'haptic', 'aria-hidden': 'true' }, hapticInput);
@@ -179,8 +249,8 @@ export class TasbihApp {
     const goalBar = h('div', { class: 'goal-bar', role: 'progressbar', 'aria-label': 'Progression vers l’objectif', 'aria-valuemin': 0, 'aria-valuemax': 100 }, goalFill);
     const goalText = h('p', { class: 'goal-text', id: 'goal-text' });
     const todayText = h('p', { class: 'today', id: 'today-text' });
-    const hint = h('p', { class: 'hint' }, matchMedia('(pointer: coarse)').matches ? 'Touchez n’importe où pour compter' : 'Cliquez ou appuyez sur Espace pour compter');
-    const sessionText = h('p', { class: 'session', id: 'session-text' });
+    const hint = h('p', { class: 'hint' }, this.hintText());
+    const sessionText = h('p', { class: 'session', id: 'session-text', 'aria-live': 'off' });
     const ripples = h('div', { class: 'ripples', 'aria-hidden': 'true' }, [0, 1, 2, 3].map(() => h('span', { class: 'ripple' })));
     const tap = h(
       'main',
@@ -198,7 +268,7 @@ export class TasbihApp {
     const live = h('div', { class: 'sr-only', 'aria-live': 'polite' });
     const appEl = h('div', { class: 'app' }, header, tap, side, focusExit, toast, live);
     this.root.replaceChildren(appEl);
-    return { appEl, header, dhikrBtn, syncDot, undoBtn, focusBtn, statsBtn, settingsBtn, tap, hapticInput, ar, meaning, count, round, goalBar, goalFill, goalText, todayText, hint, sessionText, ripples, focusExit, side, toast, live };
+    return { appEl, header, dhikrBtn, syncDot, seanceBtn, undoBtn, focusBtn, statsBtn, settingsBtn, tap, hapticInput, ar, meaning, count, round, goalBar, goalFill, goalText, todayText, hint, sessionText, ripples, focusExit, side, toast, live };
   }
 
   private bindEvents(): void {
@@ -243,6 +313,7 @@ export class TasbihApp {
         fn();
       });
     headerAction(ui.undoBtn, () => this.undo());
+    headerAction(ui.seanceBtn, () => this.newSeance());
     headerAction(ui.focusBtn, () => this.setFocus(true));
     headerAction(ui.statsBtn, () => openProgress(this));
     headerAction(ui.settingsBtn, () => openSettings(this));
@@ -255,7 +326,7 @@ export class TasbihApp {
       else this.onShow();
     });
     on(window, 'pagehide', () => this.onHide());
-    on(window, 'online', () => void this.sync?.syncNow());
+    on(window, 'online', () => void this.sync?.wake());
     on(window, 'storage', (e) => {
       // Another tab of the app wrote: merge it rather than overwrite it.
       if (e.key === KEYS.ledger && e.newValue) this.absorbOtherTab();
@@ -291,6 +362,15 @@ export class TasbihApp {
     else if (k === 'Escape' && this.settings.focus) this.setFocus(false);
     else if (k === 'p' || k === 'P') openProgress(this);
     else if (k === 'd' || k === 'D') openDhikrList(this);
+    else if (k === 'n' || k === 'N') this.newSeance();
+    else if (/^[1-9]$/.test(k)) {
+      // 1…9: the dhikr at that place in « Mes dhikr ».
+      const def = this.dhikrs()[Number(k) - 1];
+      if (def && def.id !== this.active?.id) {
+        this.select(def.id);
+        this.toast(def.tr || def.ar);
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -313,7 +393,8 @@ export class TasbihApp {
     const interval = this.lastTapAt > 0 && sinceLast > 0 && sinceLast <= PAUSE_MS ? sinceLast : null;
     const rec = recordTap(this.ledger, this.replicaId, def.id, at, day, hourOf(at), interval);
     if (!rec) return false;
-    if (this.ledger.replicas[this.replicaId]?.label === '') setReplicaLabel(this.ledger, this.replicaId, deviceLabel(), at);
+    if (this.ledger.replicas[this.replicaId]?.label === '') setReplicaLabel(this.ledger, this.replicaId, this.deviceName(), at);
+    this.seance[def.id] = (this.seance[def.id] ?? 0) + 1;
     this.lastTapAt = at;
     this.lastTapStamp = stamp;
     this.undoStack.push(rec);
@@ -370,6 +451,7 @@ export class TasbihApp {
       this.toast('Rien à annuler.');
       return;
     }
+    if ((this.seance[def.id] ?? 0) > 0) this.seance[def.id] = this.seance[def.id]! - 1;
     this.lastTapAt = 0;
     this.lastTapStamp = Number.NEGATIVE_INFINITY;
     if (this.session.count > 0) this.session.count -= 1;
@@ -378,6 +460,21 @@ export class TasbihApp {
     this.toast(`Annulé : ${this.num(this.total)}`);
     this.announce(`Annulé, total ${this.num(this.total)}`);
     this.changed();
+  }
+
+  /** "Nouvelle séance": this device's session counters go back to 0; the totals continue. */
+  newSeance(): void {
+    const before = this.active ? (this.seance[this.active.id] ?? 0) : 0;
+    this.seance = Object.create(null) as Record<string, number>;
+    this.session = { start: 0, last: 0, count: 0 };
+    this.store.saveSeance(this.seance);
+    this.renderCounts(false);
+    this.toast(before > 0 ? `Nouvelle séance : 0 (la précédente : ${this.num(before)}). Le total continue.` : 'Nouvelle séance : 0. Le total continue.');
+    this.announce('Compteur de séance remis à zéro');
+  }
+
+  seanceOf(id: string): number {
+    return this.seance[id] ?? 0;
   }
 
   // -------------------------------------------------------------------------
@@ -413,9 +510,16 @@ export class TasbihApp {
     this.updateSettings({ activeId: id });
   }
 
-  createDhikr(input: Partial<DhikrInput>): DhikrDef {
-    const def = createDef(this.ledger, this.replicaId, input, this.clock());
-    if (this.ledger.replicas[this.replicaId]?.label === '') setReplicaLabel(this.ledger, this.replicaId, deviceLabel(), this.clock());
+  /**
+   * A dhikr made from a model gets the model's id and first cycle when they are free: the
+   * same dhikr chosen on two devices before they sync is then one dhikr, not two.
+   */
+  createDhikr(input: Partial<DhikrInput>, presetKey: string | null = null): DhikrDef {
+    const free = presetKey !== null && isSafeId(presetKey) && !Object.prototype.hasOwnProperty.call(this.ledger.dhikrs, presetKey);
+    const def = free
+      ? createDef(this.ledger, this.replicaId, input, this.clock(), presetKey, FIRST_EPOCH)
+      : createDef(this.ledger, this.replicaId, input, this.clock());
+    if (this.ledger.replicas[this.replicaId]?.label === '') setReplicaLabel(this.ledger, this.replicaId, this.deviceName(), this.clock());
     this.settings.activeId = def.id;
     this.store.saveSettings(this.settings);
     this.afterEdit();
@@ -486,7 +590,8 @@ export class TasbihApp {
       streak,
       hours,
       insights: buildInsights({ today: this.today, plan: this.plan, pace: this.pace, paceMeasured: this.paceMeasured, streak, bestHours: best }),
-      devices: totalsByReplica(this.ledger, def.id).map((d) => ({ ...d, label: d.replicaId === this.replicaId ? `${d.label || deviceLabel()} (cet appareil)` : d.label || 'Autre appareil' })),
+      devices: totalsByReplica(this.ledger, def.id).map((d) => ({ ...d, label: d.replicaId === this.replicaId ? `${d.label || this.deviceName()} (cet appareil)` : d.label || 'Autre appareil' })),
+      correction: correctionOf(this.ledger, def.id),
       summary: summarize(days),
       past: def.past.map((p) => ({ ...p, total: totalOf(this.ledger, def.id, p.epoch) })),
     };
@@ -608,6 +713,7 @@ export class TasbihApp {
         this.sheet.refresh('sync');
         this.sheet.refresh('settings');
       },
+      onLoaded: () => this.onDataReady(),
       now: () => this.clock(),
     };
   }
@@ -621,7 +727,7 @@ export class TasbihApp {
     if (config && this.canUseGist()) {
       const engine = this.makeGist(config);
       this.sync = engine;
-      void engine.syncNow();
+      void engine.wake();
     }
   }
 
@@ -637,9 +743,10 @@ export class TasbihApp {
     if (!conn) {
       this.syncStatus = { phase: 'off', message: 'Synchronisation claude.ai indisponible ici : tes tasbih restent sur cet appareil.', lastSync: null };
       this.renderSyncDot();
+      this.onDataReady();
       return;
     }
-    const engine = new ClaudeDbSync(conn.db, conn.uid, this.replicaId, deviceLabel(), this.syncHost());
+    const engine = new ClaudeDbSync(conn.db, conn.uid, this.replicaId, this.deviceName(), this.syncHost());
     this.sync = engine;
     engine.start();
     // Optional: install as a desktop app from the Claude desktop app.
@@ -661,6 +768,9 @@ export class TasbihApp {
   /** A merge brought data from another device (or another tab). */
   private applyMerged(merged: Ledger): void {
     this.ledger = merged;
+    // An undo record of a cycle that ended elsewhere must not remove a tasbih from the new one.
+    this.undoStack = this.undoStack.filter((r) => this.ledger.dhikrs[r.dhikrId]?.epoch === r.epoch);
+    this.dropWelcomeDuplicate();
     this.recompute();
     this.renderAll();
     this.saveSoon();
@@ -675,10 +785,30 @@ export class TasbihApp {
     this.sheet.refresh();
   }
 
+  /**
+   * The welcome was answered before the account's data arrived (slow network): if the
+   * dhikr it created is still empty and the same text already existed, keep the old one.
+   */
+  private dropWelcomeDuplicate(): void {
+    const id = this.welcomeCreated;
+    if (!id) return;
+    const created = this.ledger.dhikrs[id];
+    if (!created || created.deleted || totalOf(this.ledger, id) > 0 || created.past.length > 0) return;
+    const twin = liveDhikrs(this.ledger).find((d) => d.id !== id && d.ar === created.ar && d.tr === created.tr);
+    if (!twin) return;
+    this.welcomeCreated = null;
+    deleteDef(this.ledger, this.replicaId, id, this.clock());
+    if (this.settings.activeId === id) {
+      this.settings.activeId = twin.id;
+      this.store.saveSettings(this.settings);
+    }
+    this.sync?.notifyChange();
+  }
+
   private absorbOtherTab(): void {
-    const other = this.store.loadLedger();
-    if (other.source !== 'main' || ledgerCovers(this.ledger, other.ledger)) return;
-    this.applyMerged(mergeLedgers(this.ledger, other.ledger));
+    const other = this.store.peekLedger();
+    if (!other || ledgerCovers(this.ledger, other)) return;
+    this.applyMerged(mergeLedgers(this.ledger, other));
   }
 
   // -------------------------------------------------------------------------
@@ -805,13 +935,19 @@ export class TasbihApp {
       ui.todayText.textContent = `Aujourd’hui ${this.num(this.todayDone)}`;
       ui.todayText.dataset.done = 'false';
     }
-    if (this.session.count > 0 && this.clock() - this.session.last < SESSION_GAP_MS) {
-      const minutes = (this.session.last - this.session.start) / 60_000;
-      const pace = minutes > 0.2 ? ` · ${fmtPace(this.session.count / minutes)}` : '';
-      ui.sessionText.textContent = `Session ${this.num(this.session.count)}${minutes >= 1 ? ` en ${fmtDuration(minutes)}` : ''}${pace}`;
+    const seance = this.seance[def.id] ?? 0;
+    if (seance > 0) {
+      let detail = '';
+      if (this.session.count > 0 && this.clock() - this.session.last < SESSION_GAP_MS) {
+        const minutes = (this.session.last - this.session.start) / 60_000;
+        detail = `${minutes >= 1 ? ` · ${fmtDuration(minutes)}` : ''}${minutes > 0.2 ? ` · ${fmtPace(this.session.count / minutes)}` : ''}`;
+      }
+      ui.sessionText.textContent = `Séance ${this.num(seance)}${detail}`;
+      ui.appEl.dataset.started = 'true';
     } else {
       ui.sessionText.textContent = '';
     }
+    ui.seanceBtn.disabled = Object.keys(this.seance).every((k) => !this.seance[k]);
     if (fromTap) {
       ui.appEl.dataset.started = 'true';
       if (!prefersReducedMotion()) ui.count.animate?.([{ transform: 'scale(1.07)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
@@ -892,7 +1028,11 @@ export class TasbihApp {
   saveNow(): void {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
+    // Another window of the app may have saved since we last read: keep its tasbih too.
+    const stored = this.store.peekLedger();
+    if (stored && !ledgerCovers(this.ledger, stored)) this.applyMerged(mergeLedgers(this.ledger, stored));
     this.store.saveLedger(this.ledger);
+    this.store.saveSeance(this.seance);
     const at = this.clock();
     if (at - this.lastBackupAt > BACKUP_EVERY_MS) {
       this.store.saveBackup(this.ledger, at);
@@ -910,7 +1050,7 @@ export class TasbihApp {
   private onShow(): void {
     this.checkDayChange();
     this.absorbOtherTab();
-    void this.sync?.syncNow();
+    void this.sync?.wake();
   }
 
   private afterSheetClose(): void {
@@ -938,6 +1078,6 @@ export class TasbihApp {
 
   /** For tests and debugging in the console. */
   debugState() {
-    return { total: this.total, todayDone: this.todayDone, active: this.active?.id ?? null, plan: this.plan, sync: this.syncStatus };
+    return { total: this.total, todayDone: this.todayDone, active: this.active?.id ?? null, plan: this.plan, sync: this.syncStatus, replicaId: this.replicaId, seance: this.active ? this.seanceOf(this.active.id) : 0 };
   }
 }
