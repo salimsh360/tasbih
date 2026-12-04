@@ -167,5 +167,5 @@ La CI (`.github/workflows/ci.yml`) lance `scripts/verify.mjs` à chaque envoi, a
 
 ## Licence
 
-- Code : MIT.
+- Code : MIT (`LICENSE`).
 - Police Amiri : SIL Open Font License 1.1 (`public/fonts/OFL-Amiri.txt`).
