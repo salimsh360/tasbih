@@ -513,8 +513,7 @@ export class TasbihApp {
     this.store.saveSeance(this.seance);
     this.countMotion = 'down';
     this.renderCounts(false);
-    // The lit beads go out back toward the imam, the 0 rolls in, the ↺ icon turns.
-    if (def && def.cycle > 0 && before > 0) this.ring.unwind(before % def.cycle === 0 ? def.cycle : before % def.cycle);
+    // The lit beads let go back toward the imam (see BeadRing.show), the 0 rolls in, ↺ turns.
     this.motion(this.ui.seanceBtn.querySelector('svg'), [{ transform: 'none' }, { transform: 'rotate(-360deg)' }], 620);
     const total = this.active ? ` Total : ${this.num(this.total)}, il continue.` : '';
     this.toast(`Compteur remis à 0${before > 0 ? ` (il était à ${this.num(before)})` : ''}.${total}`);

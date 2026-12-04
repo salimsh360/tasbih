@@ -19,15 +19,32 @@ test.describe('animations', () => {
     await page.goto('/');
     expect(await running(page, '.ring .beads')).toBeGreaterThan(0);
     await expect(page.locator('.ring .b')).toHaveCount(33);
+    await page.waitForTimeout(1200);
     await count(page, 1);
-    // The counter is still the plain number for screen readers and the page…
-    await expect(page.locator('#count')).toHaveText('1');
-    // …and its digit rolls into place.
-    await expect(page.locator('#count .digit')).toHaveCount(1);
+    // The bead slides along the string to its place, the digit rolls in its window…
+    expect(await running(page, '.ring .runner')).toBeGreaterThan(0);
     expect(await running(page, '#count')).toBeGreaterThan(0);
+    // …and once settled, the counter is the plain number again (screen readers, the page).
+    await expect(page.locator('#count')).toHaveText('1');
+    await expect(page.locator('#count .digit')).toHaveCount(1);
+    await expect(page.locator('.ring .b.on')).toHaveCount(1);
     await count(page, 9);
     await expect(page.locator('#count')).toHaveText('10');
+    await expect(page.locator('#count .wheel')).toHaveCount(2);
     await expect(page.locator('#count .digit')).toHaveCount(2);
+  });
+
+  test('fin de tour : une onde de lumière remonte jusqu’à l’imam, puis les perles se relâchent', async ({ page }) => {
+    await seed(page, seededLedger({ adj: 20 }), { guardMs: 0 });
+    await page.goto('/');
+    await count(page, 33);
+    await expect(page.locator('#round')).toHaveText('tour 1 · 33/33');
+    expect(await running(page, '.ring .imam-glow')).toBeGreaterThan(0);
+    await page.waitForTimeout(1500);
+    await count(page, 1);
+    await expect(page.locator('#round')).toHaveText('tour 2 · 1/33');
+    await expect(page.locator('.ring .b.on')).toHaveCount(1);
+    expect(await running(page, '.ring .beads')).toBeGreaterThan(0);
   });
 
   test('ouverture d’un panneau et remise à 0 : animées, et l’état final est le bon', async ({ page }) => {
@@ -45,10 +62,11 @@ test.describe('animations', () => {
     await count(page, 5);
     await expect(page.locator('#count')).toHaveText('5');
     await page.locator('#seance-btn').click();
-    // The final state is there at once (0, no bead lit); the animation only adds motion.
+    // The 0 rolls down into its window and the beads let go…
+    expect(await running(page, '#count')).toBeGreaterThan(0);
+    // …toward the right final state: 0, no bead lit, the total kept.
     await expect(page.locator('#count')).toHaveText('0');
     await expect(page.locator('.ring .b.on')).toHaveCount(0);
-    expect(await running(page, '#count')).toBeGreaterThan(0);
     await expect(page.locator('#goal-text')).toHaveText(totalLine(25));
   });
 
@@ -62,6 +80,7 @@ test.describe('animations', () => {
       await page.locator('dialog.sheet button[aria-label="Fermer"]').click();
       expect(await running(page, '.ring .beads')).toBe(0);
       await count(page, 3);
+      expect(await running(page, '.ring .runner')).toBe(0);
       await expect(page.locator('#count')).toHaveText('3');
       await expect(page.locator('#count .digit')).toHaveCount(0);
       await page.locator('#seance-btn').click();

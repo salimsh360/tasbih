@@ -22,7 +22,7 @@ Tasbih est une application web installable (PWA). Elle marche hors ligne, sur l'
   - Chiffres latins ou arabes, police arabe Amiri intégrée.
   - Son de perle optionnel ; vibration sur Android, et sur iPhone quand iOS le permet.
   - Écran gardé allumé pendant le dhikr.
-  - Une interface vivante : le chapelet se forme perle après perle à l'ouverture, les chiffres roulent comme un compteur mécanique, chaque perle allumée envoie une onde, un éclat fait le tour de l'anneau à chaque fin de tour, des étincelles aux paliers et des confettis à l'objectif. Tout s'arrête si « Réduire les animations » est activé sur l'appareil.
+  - Le geste du misbaha : à chaque tasbih, une perle glisse le long du fil jusqu'à sa place et vient taper la précédente ; les chiffres roulent comme un compteur mécanique, même en rafale ; en fin de tour, une onde de lumière remonte jusqu'à l'imam. Le chapelet se forme perle après perle à l'ouverture ; étincelles aux paliers, confettis à l'objectif. Tout s'arrête si « Réduire les animations » est activé sur l'appareil.
   - Raccourcis clavier et pédale USB sur PC.
 
 ## 70 000 tasbih, c'est réaliste ?

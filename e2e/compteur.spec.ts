@@ -45,12 +45,19 @@ test('deux touches trop rapprochées (doigt qui rebondit) comptent pour une', as
   test.skip(!isPhone(test.info()), 'geste tactile');
   await seed(page, seededLedger(), { guardMs: 150 });
   await page.goto('/');
-  const tap = page.locator('#tap');
-  await tap.tap({ position: { x: 200, y: 640 } });
-  await tap.tap({ position: { x: 202, y: 641 } });
+  await ready(page);
+  // The finger bounces: two touches 30 ms apart, sent from the page itself (two taps from
+  // Playwright can arrive more than 150 ms apart in a slow browser, and would rightly count twice).
+  await page.evaluate(async () => {
+    const zone = document.getElementById('tap')!;
+    const touch = () => zone.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true }));
+    touch();
+    await new Promise((r) => setTimeout(r, 30));
+    touch();
+  });
   await expect(page.locator('#count')).toHaveText('1');
   await page.waitForTimeout(220);
-  await tap.tap({ position: { x: 200, y: 640 } });
+  await page.locator('#tap').tap({ position: { x: 200, y: 640 } });
   await expect(page.locator('#count')).toHaveText('2');
 });
 

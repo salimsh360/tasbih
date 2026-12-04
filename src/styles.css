@@ -475,14 +475,16 @@ a { color: var(--lit); }
 /* The app appears softly. */
 .app { animation: fade-in 0.45s var(--ease-out); }
 
-/* The new bead pops into place; its glow follows. */
+/* Beads scale on themselves; the runner turns around the centre of the string. */
 .b { transform-box: fill-box; transform-origin: center; }
-.b.cur { animation: bead-pop 0.34s var(--spring); }
-@keyframes bead-pop { from { transform: scale(0.55); } }
+.runner { fill: url(#bead-lit); opacity: 0; pointer-events: none; transform-box: view-box; transform-origin: 200px 200px; }
+.imam-glow { fill: url(#imam-halo); opacity: 0; pointer-events: none; transform-box: fill-box; transform-origin: center; }
 .halo { transition: opacity 0.3s ease-out; }
-/* Each lit bead sends a ring; at the end of a round a spark runs around the string. */
+/* A soft ring where the bead lands. */
 .ping { fill: none; stroke: var(--lit); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; pointer-events: none; }
-.sweep { fill: none; stroke: var(--accent-hi); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 12 88; opacity: 0; pointer-events: none; }
+/* The counter's digits, each in its window. */
+.wheel { position: relative; display: inline-block; overflow: hidden; vertical-align: top; }
+.wheel .out { position: absolute; left: 0; top: 0; }
 /* The words and the number arrive after the app (the string forms meanwhile, see ring.ts). */
 .dhikr { animation: rise 0.6s var(--ease-out) 0.1s both; }
 .count-box { animation: rise 0.6s var(--ease-out) 0.2s both; }
@@ -492,8 +494,7 @@ a { color: var(--lit); }
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; }
 .confetto { position: absolute; top: 0; width: 8px; height: 14px; border-radius: 2px; will-change: transform; }
 .confetto.round { width: 9px; height: 9px; border-radius: 50%; }
-/* End of a round: a golden wave; 1 000 and the goal: sparks from the imam bead. */
-.wave { fill: none; stroke: var(--accent); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; pointer-events: none; }
+/* 1 000 and the goal: sparks from the imam bead. */
 .spark { fill: var(--accent); pointer-events: none; }
 
 /* Progress grows smoothly. */

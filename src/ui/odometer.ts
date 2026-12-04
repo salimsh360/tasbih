@@ -1,11 +1,14 @@
 /**
- * The big number. When it changes, the digits that changed roll into place — from below when
- * it goes up, from above when it goes down — like a mechanical counter. The element's text stays
- * the plain number (screen readers, tests); each character is a span only to move it.
+ * The big number, as a mechanical counter: each digit sits in a small window; when it
+ * changes, the old digit leaves while the new one comes in (upward when counting, downward
+ * for an undo or ↺), and a carry ripples to the left. A roll still running when the next
+ * tasbih comes is brought to its end first, so fast counting stays smooth.
+ * Once settled, the element's text is the plain number (screen readers, tests).
  */
 import { h, prefersReducedMotion } from './dom';
 
-const ROLL = 'cubic-bezier(0.2, 1.15, 0.3, 1)';
+const ROLL_MS = 240;
+const ROLL = 'cubic-bezier(0.2, 0.75, 0.25, 1)';
 
 export class Odometer {
   private text: string;
@@ -18,26 +21,33 @@ export class Odometer {
     if (text === this.text) return;
     const before = [...this.text];
     this.text = text;
+    for (const a of this.el.getAnimations({ subtree: true })) a.finish();
     if (motion === 'none' || prefersReducedMotion() || typeof this.el.animate !== 'function') {
       this.el.textContent = text;
       return;
     }
     const chars = [...text];
     const shift = before.length - chars.length;
-    const spans = chars.map((c) => h('span', { class: 'digit' }, c));
-    this.el.replaceChildren(...spans);
-    // Units first, then the tens… (a carry ripples to the left).
+    const sign = motion === 'up' ? 1 : -1;
+    const wheels: HTMLElement[] = [];
     let rank = 0;
     for (let i = chars.length - 1; i >= 0; i--) {
-      if (before[i + shift] === chars[i]) continue;
-      spans[i]!.animate(
-        [
-          { transform: `translateY(${motion === 'up' ? 62 : -62}%)`, opacity: 0 },
-          { transform: 'none', opacity: 1 },
-        ],
-        { duration: 440, delay: rank * 40, easing: ROLL, fill: 'backwards' },
-      );
+      const c = chars[i]!;
+      const prev = before[i + shift];
+      const now = h('span', { class: 'digit' }, c);
+      const wheel = h('span', { class: 'wheel' }, now);
+      wheels[i] = wheel;
+      if (prev === c) continue;
+      const options: KeyframeAnimationOptions = { duration: ROLL_MS, delay: rank * 45, easing: ROLL, fill: 'backwards' };
       rank += 1;
+      now.animate([{ transform: `translateY(${sign * 100}%)` }, { transform: 'none' }], options);
+      if (prev === undefined) continue;
+      const out = h('span', { class: 'digit out', 'aria-hidden': 'true' }, prev);
+      wheel.append(out);
+      const leave = out.animate([{ transform: 'none' }, { transform: `translateY(${-sign * 100}%)` }], { ...options, fill: 'both' });
+      leave.onfinish = () => out.remove();
+      leave.oncancel = () => out.remove();
     }
+    this.el.replaceChildren(...wheels);
   }
 }
