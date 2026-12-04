@@ -16,6 +16,7 @@ export class Sheet {
   private readonly body: HTMLDivElement;
   private readonly backBtn: HTMLButtonElement;
   private stack: View[] = [];
+  private enterTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(parent: HTMLElement, private readonly onAnyClose: () => void) {
     this.titleEl = h('h2', { class: 'sheet-title', id: 'sheet-title' });
@@ -51,11 +52,13 @@ export class Sheet {
 
   /** Opens a view (replacing the stack) or, with `push`, on top of the current one. */
   open(view: View, push = false): void {
-    if (push && this.isOpen) this.stack.push(view);
+    const pushed = push && this.isOpen;
+    if (pushed) this.stack.push(view);
     else {
       for (const v of this.stack.reverse()) v.onClose?.();
       this.stack = [view];
     }
+    this.markEnter(pushed ? 'push' : 'open');
     this.paint(true);
     if (!this.dialog.open) {
       this.dialog.showModal();
@@ -66,6 +69,7 @@ export class Sheet {
   back(): void {
     if (this.stack.length <= 1) return this.close();
     this.stack.pop()?.onClose?.();
+    this.markEnter('back');
     this.paint(true);
   }
 
@@ -77,7 +81,22 @@ export class Sheet {
   refresh(key?: string): void {
     if (!this.isOpen) return;
     if (key && this.key !== key) return;
+    // A refresh (new data) never replays the opening animations.
+    this.clearEnter();
     this.paint(false);
+  }
+
+  /** The content just arrived: the CSS plays its entrance (see « motion » in styles.css). */
+  private markEnter(kind: 'open' | 'push' | 'back'): void {
+    this.clearEnter();
+    this.dialog.dataset.enter = kind;
+    this.enterTimer = setTimeout(() => this.clearEnter(), 1300);
+  }
+
+  private clearEnter(): void {
+    if (this.enterTimer) clearTimeout(this.enterTimer);
+    this.enterTimer = null;
+    delete this.dialog.dataset.enter;
   }
 
   private paint(resetScroll: boolean): void {

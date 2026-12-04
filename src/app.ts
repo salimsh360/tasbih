@@ -94,6 +94,9 @@ export class TasbihApp {
   syncStatus: SyncStatus = { phase: 'off', message: 'Non configurée', lastSync: null };
   persistGranted: boolean | null = null;
   updateReady = false;
+  /** When the page was last opened or brought back, and the tasbih counted since then. */
+  private shownAt = performance.now();
+  private tapsSinceShown = 0;
   desktopInstall: { state: string; request: () => void; open?: () => void } | null = null;
   /** claude.ai's file saving (the page itself may not download anything there). */
   downloads: { save(request: { filename: string; data: string }): Promise<{ status: string }> } | null = null;
@@ -409,6 +412,7 @@ export class TasbihApp {
     this.seance[def.id] = (this.seance[def.id] ?? 0) + 1;
     this.lastTapAt = at;
     this.lastTapStamp = stamp;
+    this.tapsSinceShown += 1;
     this.undoStack.push(rec);
     if (this.undoStack.length > 2000) this.undoStack.splice(0, 500);
 
@@ -429,6 +433,7 @@ export class TasbihApp {
     if (goalReached) {
       this.haptics.goal();
       this.sounds.goal();
+      this.ring.burst(true);
     } else if ((roundDone || thousand) && this.settings.milestones) {
       this.haptics.milestone();
       this.sounds.chime();
@@ -442,7 +447,10 @@ export class TasbihApp {
       this.ring.pulse();
       this.announce(`Tour terminé : ${this.num(s)}`);
     }
-    if (thousand && !goalReached) this.toast(`Palier : ${this.num(t)}`);
+    if (thousand && !goalReached) {
+      this.toast(`Palier : ${this.num(t)}`);
+      this.ring.burst();
+    }
     if (goalReached) setTimeout(() => openCelebration(this), 450);
     this.changed();
     return true;
@@ -471,6 +479,8 @@ export class TasbihApp {
     if (this.session.count > 0) this.session.count -= 1;
     this.recompute();
     this.renderCounts(false);
+    this.motion(this.ui.count, [{ transform: 'translateY(-14%)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], 320);
+    this.motion(this.ui.undoBtn.querySelector('svg'), [{ transform: 'none' }, { transform: 'translateX(-4px) rotate(-12deg)' }, { transform: 'none' }], 420);
     this.toast(`Annulé. Total : ${this.num(this.total)}`);
     this.announce(`Annulé, total ${this.num(this.total)}`);
     this.changed();
@@ -481,11 +491,16 @@ export class TasbihApp {
    * a hand counter. The total toward the goal continues, on every device.
    */
   newSeance(): void {
-    const before = this.active ? (this.seance[this.active.id] ?? 0) : 0;
+    const def = this.active;
+    const before = def ? (this.seance[def.id] ?? 0) : 0;
     this.seance = Object.create(null) as Record<string, number>;
     this.session = { start: 0, last: 0, count: 0 };
     this.store.saveSeance(this.seance);
     this.renderCounts(false);
+    // The lit beads go out back toward the imam, the 0 rolls in, the ↺ icon turns.
+    if (def && def.cycle > 0 && before > 0) this.ring.unwind(before % def.cycle === 0 ? def.cycle : before % def.cycle);
+    this.motion(this.ui.count, [{ transform: 'translateY(45%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 480);
+    this.motion(this.ui.seanceBtn.querySelector('svg'), [{ transform: 'none' }, { transform: 'rotate(-360deg)' }], 620);
     const total = this.active ? ` Total : ${this.num(this.total)}, il continue.` : '';
     this.toast(`Compteur remis à 0${before > 0 ? ` (il était à ${this.num(before)})` : ''}.${total}`);
     this.announce('Compteur remis à zéro');
@@ -523,9 +538,22 @@ export class TasbihApp {
 
   select(id: string): void {
     if (!this.ledger.dhikrs[id] || this.ledger.dhikrs[id]!.deleted) return;
+    const changed = this.settings.activeId !== id;
     this.lastTapAt = 0;
     this.lastTapStamp = Number.NEGATIVE_INFINITY;
     this.updateSettings({ activeId: id });
+    if (changed) {
+      // The new dhikr comes in softly: its words, then its counter.
+      const rise = [{ transform: 'translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }];
+      this.motion(this.ui.ar.parentElement, rise, 420);
+      this.motion(this.ui.count.parentElement, rise, 480, 60);
+    }
+  }
+
+  /** A short animation (nothing with « Réduire les animations »). */
+  private motion(el: Element | null | undefined, keyframes: Keyframe[], duration: number, delay = 0): void {
+    if (!el || prefersReducedMotion() || typeof el.animate !== 'function') return;
+    el.animate(keyframes, { duration, delay, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'backwards' });
   }
 
   /**
@@ -1077,6 +1105,13 @@ export class TasbihApp {
   }
 
   private onShow(): void {
+    // A new version arrived while the app was in use: it starts now, before any new tasbih.
+    if (this.updateReady) {
+      this.applyUpdate();
+      return;
+    }
+    this.shownAt = performance.now();
+    this.tapsSinceShown = 0;
     this.checkDayChange();
     this.absorbOtherTab();
     void this.sync?.wake();
@@ -1087,10 +1122,26 @@ export class TasbihApp {
     if (!matchMedia('(pointer: coarse)').matches) this.ui.tap.focus({ preventScroll: true });
   }
 
+  /**
+   * A new version is on the device (the service worker took it). On iPhone an installed app can
+   * stay in memory for days, so waiting for the "next launch" could mean never: the new version
+   * starts by itself — right away if the app was just opened and nothing was counted yet,
+   * otherwise as soon as the app comes back to the foreground. Every tasbih is already saved.
+   */
   onUpdateReady(version: string | null = null): void {
     this.updateReady = true;
-    this.toast(`Nouvelle version${version ? ` ${version}` : ''} installée : elle sera utilisée au prochain lancement.`, 6000);
+    if (!this.sheet.isOpen && this.tapsSinceShown === 0 && performance.now() - this.shownAt < 20_000) {
+      this.applyUpdate();
+      return;
+    }
+    this.toast(`Nouvelle version${version ? ` ${version}` : ''} prête : elle démarre quand tu reviens dans l’app.`, 6000);
     this.sheet.refresh('settings');
+  }
+
+  /** Restarts on the new version (state saved first; « Tasbih est à jour » is said after). */
+  applyUpdate(): void {
+    this.saveNow();
+    location.reload();
   }
 
   toast(message: string, ms = 2600): void {

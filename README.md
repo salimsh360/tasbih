@@ -22,6 +22,7 @@ Tasbih est une application web installable (PWA). Elle marche hors ligne, sur l'
   - Chiffres latins ou arabes, police arabe Amiri intégrée.
   - Son de perle optionnel ; vibration sur Android, et sur iPhone quand iOS le permet.
   - Écran gardé allumé pendant le dhikr.
+  - Animations douces : la perle qui s'allume, une vague dorée à chaque fin de tour, des étincelles aux paliers, les panneaux qui montent. Elles s'arrêtent si « Réduire les animations » est activé sur l'appareil.
   - Raccourcis clavier et pédale USB sur PC.
 
 ## 70 000 tasbih, c'est réaliste ?
@@ -62,7 +63,18 @@ Une pédale USB ou une télécommande de présentation qui envoie Espace ou → 
 
 ### Quelle version ?
 
-Le numéro de version est dans **Réglages › À propos**, par exemple « Version 1.12 du 4 déc. 2026 (7160fca) ». Il augmente à chaque mise à jour (1.<nombre de commits>). À la première ouverture d'une nouvelle version, l'app affiche « Tasbih est à jour : version … ». Si la mise à jour arrive pendant que l'app est ouverte, elle affiche « Nouvelle version … installée » : elle sera utilisée au prochain lancement.
+Le numéro de version est dans **Réglages › À propos**, par exemple « Version 1.12 du 4 déc. 2026 (7160fca) ». Il augmente à chaque mise à jour (1.<nombre de commits>).
+
+Les mises à jour s'installent seules, sans rien faire :
+
+- l'app vérifie s'il y a du nouveau à chaque ouverture et à chaque retour au premier plan ;
+- si la nouvelle version arrive juste après l'ouverture, avant le premier tasbih, l'app redémarre aussitôt dessus ;
+- sinon elle l'annonce (« Nouvelle version … prête ») et démarre dessus au prochain retour dans l'app ;
+- au premier lancement d'une nouvelle version, elle affiche « Tasbih est à jour : version … ».
+
+Tes compteurs sont enregistrés à chaque tasbih : une mise à jour n'en perd aucun.
+
+> Une app installée avant la version 1.12 ne connaît pas encore ce démarrage automatique. Pour l'amener à jour une première fois, ferme-la complètement (sur iPhone, balaye-la vers le haut dans le sélecteur d'apps), puis rouvre-la, deux fois si besoin. Ensuite tout est automatique.
 
 ### Partager l'app
 

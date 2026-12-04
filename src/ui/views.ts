@@ -888,7 +888,7 @@ export function openSettings(app: TasbihApp): void {
           'À propos',
           h('p', { class: 'small', id: 'app-version' }, versionLabel(BUILD)),
           h('p', { class: 'small muted' }, 'Tasbih fonctionne hors ligne. Aucune donnée ne quitte l’appareil, sauf si tu actives la synchronisation. Police arabe : Amiri (licence SIL OFL 1.1).'),
-          app.updateReady ? button('Recharger pour la nouvelle version', () => location.reload(), { icon: 'refresh', variant: 'ghost' }) : null,
+          app.updateReady ? button('Passer à la nouvelle version maintenant', () => app.applyUpdate(), { icon: 'refresh', variant: 'ghost', id: 'apply-update' }) : null,
         ),
       );
     },

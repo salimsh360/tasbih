@@ -18,6 +18,7 @@ export class BeadRing {
   private readonly arcFill: SVGCircleElement;
   private readonly halo: SVGCircleElement;
   private readonly imam: SVGGElement;
+  private readonly wave: SVGCircleElement;
   private beads: SVGCircleElement[] = [];
   private n = 0;
   private lit = -1;
@@ -42,6 +43,7 @@ export class BeadRing {
     this.arcLayer = s('g', { class: 'arc' }, s('circle', { class: 'arc-track', cx: C, cy: C, r: R }), this.arcFill);
     this.halo = s('circle', { class: 'halo', r: 0, cx: C, cy: C - R });
     this.beadLayer = s('g', { class: 'beads' });
+    this.wave = s('circle', { class: 'wave', cx: C, cy: C, r: R });
     this.imam = s(
       'g',
       { class: 'imam' },
@@ -53,6 +55,7 @@ export class BeadRing {
       { class: 'ring', viewBox: '0 0 400 400', 'aria-hidden': 'true', focusable: 'false' },
       defs,
       thread,
+      this.wave,
       this.arcLayer,
       this.halo,
       this.beadLayer,
@@ -113,12 +116,56 @@ export class BeadRing {
     this.arcFill.setAttribute('stroke-dasharray', `${(r * 100).toFixed(3)} 100`);
   }
 
-  /** End of a round. */
+  /** End of a round: the beads breathe, the imam bead swells, a golden wave runs around. */
   pulse(): void {
-    if (prefersReducedMotion() || typeof this.el.animate !== 'function') return;
+    if (!canAnimate(this.el)) return;
     this.beadLayer.animate([{ opacity: 1 }, { opacity: 0.25 }, { opacity: 1 }], { duration: 650, easing: 'ease-in-out' });
     this.imam.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 650, easing: 'ease-out' });
+    this.wave.animate([{ opacity: 0.9, transform: 'scale(0.94)' }, { opacity: 0, transform: 'scale(1.14)' }], { duration: 950, easing: EASE_OUT });
   }
+
+  /** 1 000, or the goal: sparks leave the imam bead. */
+  burst(big = false): void {
+    if (!canAnimate(this.el)) return;
+    const n = big ? 26 : 14;
+    const layer = s('g', { class: 'sparks' });
+    this.el.append(layer);
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * i) / n + (i % 2) * 0.12;
+      const d = (big ? 96 : 64) * (0.72 + 0.07 * ((i * 7) % 5));
+      const dot = s('circle', { class: 'spark', cx: C, cy: C - R, r: big ? 3.4 : 2.6 });
+      layer.append(dot);
+      dot.animate(
+        [
+          { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+          { transform: `translate(${round(Math.cos(a) * d)}px, ${round(Math.sin(a) * d)}px) scale(0.3)`, opacity: 0 },
+        ],
+        { duration: big ? 1300 : 950, easing: EASE_OUT, fill: 'forwards' },
+      );
+    }
+    setTimeout(() => layer.remove(), big ? 1400 : 1050);
+  }
+
+  /** The counter went back to 0: a wave runs over the beads that were lit, back to the imam. */
+  unwind(count: number): void {
+    if (this.mode !== 'beads' || !canAnimate(this.el)) return;
+    const lit = Math.max(0, Math.min(count, this.n));
+    const step = Math.min(14, 420 / Math.max(1, lit));
+    for (let i = 0; i < lit; i++) {
+      this.beads[i]!.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(0.55)', opacity: 0.35 }, { transform: 'scale(1)', opacity: 1 }], {
+        duration: 380,
+        delay: (lit - 1 - i) * step,
+        easing: 'ease-in-out',
+      });
+    }
+    this.imam.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 420, delay: lit * step, easing: 'ease-out' });
+  }
+}
+
+const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
+
+function canAnimate(el: Element): boolean {
+  return !prefersReducedMotion() && typeof el.animate === 'function';
 }
 
 function round(v: number): number {

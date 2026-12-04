@@ -214,8 +214,6 @@ a { color: var(--lit); }
   padding-bottom: env(safe-area-inset-bottom);
   box-shadow: 0 -8px 40px rgb(0 0 0 / 35%);
 }
-.sheet[open] .sheet-inner { animation: sheet-in 0.22s ease-out; }
-@keyframes sheet-in { from { transform: translateY(28px); opacity: 0.5; } }
 .sheet-head { display: flex; align-items: center; gap: 4px; padding: 8px 6px 6px 18px; border-bottom: 1px solid var(--line); }
 .sheet-back { margin-left: -10px; }
 .sheet-back .icon { transform: rotate(90deg); }
@@ -419,8 +417,75 @@ a { color: var(--lit); }
   .ar { line-height: 1.55; }
 }
 
+/* ---------- motion ----------
+   Only opacity and transform (smooth even on an old phone), never on the counting path
+   beyond a bead and the number. Everything stops with « Réduire les animations ». */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --spring: cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+
+/* The app appears softly. */
+.app { animation: fade-in 0.45s var(--ease-out); }
+
+/* The new bead pops into place; its glow follows. */
+.b { transform-box: fill-box; transform-origin: center; }
+.b.cur { animation: bead-pop 0.34s var(--spring); }
+@keyframes bead-pop { from { transform: scale(0.55); } }
+.halo { transition: opacity 0.3s ease-out; }
+/* End of a round: a golden wave; 1 000 and the goal: sparks from the imam bead. */
+.wave { fill: none; stroke: var(--accent); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; pointer-events: none; }
+.spark { fill: var(--accent); pointer-events: none; }
+
+/* Progress grows smoothly. */
+.goal-fill, .mini-bar > span { transition: transform 0.7s var(--ease-out); }
+.arc-fill { transition: stroke-dasharray 0.5s var(--ease-out); }
+
+/* Messages arrive with a small bounce. */
+.toast { transition: opacity 0.25s ease-out, transform 0.42s var(--spring); }
+
+/* Buttons answer the finger by color only (a moving button can lose the click). */
+.btn, .icon-btn, .pill, .nav-row, .dhikr-main, .preset, .chip { transition: background-color 0.18s, border-color 0.18s, color 0.18s, opacity 0.18s; }
+
+/* Sheets rise with a soft landing; their content follows in a short cascade (on opening only). */
+.sheet[open] .sheet-inner { animation: sheet-in 0.42s var(--ease-out); }
+@keyframes sheet-in { from { transform: translateY(56px); opacity: 0; } }
+.sheet[open]::backdrop { animation: fade-in 0.3s ease-out; }
+.sheet[data-enter='open'] .sheet-body > *, .sheet[data-enter='push'] .sheet-body > * { animation: rise 0.45s var(--ease-out) both; }
+.sheet[data-enter] .sheet-body > :nth-child(2) { animation-delay: 0.04s; }
+.sheet[data-enter] .sheet-body > :nth-child(3) { animation-delay: 0.08s; }
+.sheet[data-enter] .sheet-body > :nth-child(4) { animation-delay: 0.12s; }
+.sheet[data-enter] .sheet-body > :nth-child(5) { animation-delay: 0.16s; }
+.sheet[data-enter] .sheet-body > :nth-child(6) { animation-delay: 0.2s; }
+.sheet[data-enter] .sheet-body > :nth-child(n + 7) { animation-delay: 0.24s; }
+.sheet[data-enter='push'] .sheet-body { animation: push-in 0.36s var(--ease-out); }
+.sheet[data-enter='back'] .sheet-body { animation: back-in 0.36s var(--ease-out); }
+@keyframes push-in { from { opacity: 0; transform: translateX(32px); } }
+@keyframes back-in { from { opacity: 0; transform: translateX(-32px); } }
+/* Charts grow when the sheet opens. */
+.sheet[data-enter] .week-bar > span, .sheet[data-enter] .hour > span { animation: grow-y 0.75s var(--ease-out) both; }
+.sheet[data-enter] .week-col:nth-child(2) .week-bar > span { animation-delay: 0.05s; }
+.sheet[data-enter] .week-col:nth-child(3) .week-bar > span { animation-delay: 0.1s; }
+.sheet[data-enter] .week-col:nth-child(4) .week-bar > span { animation-delay: 0.15s; }
+.sheet[data-enter] .week-col:nth-child(5) .week-bar > span { animation-delay: 0.2s; }
+.sheet[data-enter] .week-col:nth-child(6) .week-bar > span { animation-delay: 0.25s; }
+.sheet[data-enter] .week-col:nth-child(7) .week-bar > span { animation-delay: 0.3s; }
+@keyframes grow-y { from { transform: scaleY(0); } }
+.sheet[data-enter] .goal-fill { animation: grow-x 0.9s var(--ease-out) both; }
+@keyframes grow-x { from { transform: scaleX(0); } }
+.sheet[data-enter] .heat-cell { animation: fade-in 0.6s ease-out both; }
+/* Goal reached: the words and the number land softly. */
+.celebrate-ar { animation: rise 0.7s var(--ease-out) both; }
+.celebrate-num { animation: pop-in 0.65s var(--spring) 0.15s both; }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.6); } }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important; transition-delay: 0s !important;
+    animation-duration: 0.01ms !important; animation-delay: 0s !important;
+  }
 }
 
 .noscript { padding: 24px; }
