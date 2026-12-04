@@ -53,6 +53,34 @@ test('deux touches trop rapprochées (doigt qui rebondit) comptent pour une', as
   await expect(page.locator('#count')).toHaveText('2');
 });
 
+test('page occupée un instant : deux vraies touches comptent pour deux, même traitées ensemble', async ({ page }) => {
+  await seed(page, seededLedger(), { guardMs: 150 });
+  await page.goto('/');
+  await expect(page.locator('#count')).toHaveText('0');
+  const gaps = await page.evaluate(async () => {
+    const zone = document.getElementById('tap')!;
+    const touch = () => new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true });
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    // Two real taps 220 ms apart, handled one right after the other (the page was busy).
+    const a = touch();
+    await pause(220);
+    const b = touch();
+    zone.dispatchEvent(a);
+    zone.dispatchEvent(b);
+    // A finger that bounces: two touches 30 ms apart.
+    await pause(400);
+    const c = touch();
+    await pause(30);
+    const d = touch();
+    zone.dispatchEvent(c);
+    zone.dispatchEvent(d);
+    return [b.timeStamp - a.timeStamp, d.timeStamp - c.timeStamp];
+  });
+  expect(gaps[0]).toBeGreaterThanOrEqual(200);
+  expect(gaps[1]).toBeLessThan(150);
+  await expect(page.locator('#count')).toHaveText('3');
+});
+
 test('fin de tour : 33/33, l’annonce, puis le tour suivant', async ({ page }, info) => {
   await seed(page, seededLedger({ adj: 32 }), FAST);
   await page.goto('/');

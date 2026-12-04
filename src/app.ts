@@ -87,6 +87,8 @@ export class TasbihApp {
   persistGranted: boolean | null = null;
   updateReady = false;
   desktopInstall: { state: string; request: () => void; open?: () => void } | null = null;
+  /** claude.ai's file saving (the page itself may not download anything there). */
+  downloads: { save(request: { filename: string; data: string }): Promise<{ status: string }> } | null = null;
 
   private active: DhikrDef | null = null;
   private total = 0;
@@ -98,6 +100,13 @@ export class TasbihApp {
   private paceMeasured = false;
   private undoStack: TapRecord[] = [];
   private lastTapAt = 0;
+  /**
+   * When the last counted touch or key press happened, on the events' own clock
+   * (`Event.timeStamp`): if the page is busy for a moment, two real taps 200 ms
+   * apart may be handled 10 ms apart; the double-touch guard must judge the taps,
+   * not the moment they were handled.
+   */
+  private lastTapStamp = Number.NEGATIVE_INFINITY;
   /** A pointer press is in progress: its click (whatever its length) must not count a second time. */
   private pointerGesture = false;
   private session = { start: 0, last: 0, count: 0 };
@@ -199,7 +208,7 @@ export class TasbihApp {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       this.pointerGesture = true;
       this.sounds.unlock();
-      if (this.tap() && !prefersReducedMotion()) {
+      if (this.tap(e.timeStamp) && !prefersReducedMotion()) {
         const r = ui.ripples.children[ripple++ % 4] as HTMLElement;
         const box = ui.tap.getBoundingClientRect();
         r.style.left = `${e.clientX - box.left}px`;
@@ -219,7 +228,7 @@ export class TasbihApp {
         this.pointerGesture = false;
         return;
       }
-      this.tap();
+      this.tap(e.timeStamp);
     });
     on(ui.tap, 'contextmenu', (e) => e.preventDefault());
     on(ui.tap, 'dblclick', (e) => e.preventDefault());
@@ -273,7 +282,7 @@ export class TasbihApp {
       e.preventDefault();
       if (e.repeat) return;
       this.sounds.unlock();
-      if (isCount) this.tap();
+      if (isCount) this.tap(e.timeStamp);
       else this.undo();
       return;
     }
@@ -288,20 +297,25 @@ export class TasbihApp {
   // Counting
   // -------------------------------------------------------------------------
 
-  /** One tasbih. Returns false if it was ignored (no dhikr, double touch, sheet open). */
-  tap(): boolean {
+  /**
+   * One tasbih. `stamp` is the event's `timeStamp` (when the finger touched).
+   * Returns false if it was ignored (no dhikr, double touch, sheet open).
+   */
+  tap(stamp: number = performance.now()): boolean {
     const def = this.active;
     if (!def || this.sheet.isOpen) return false;
     const at = this.clock();
-    const gap = at - this.lastTapAt;
-    if (gap >= 0 && gap < this.settings.guardMs) return false;
+    const sinceLast = stamp - this.lastTapStamp;
+    if (sinceLast >= 0 && sinceLast < this.settings.guardMs) return false;
     const day = dayKeyOf(at, this.settings.dayStartHour);
     if (day !== this.today) this.recompute();
-    const interval = this.lastTapAt > 0 && gap <= PAUSE_MS ? gap : null;
+    // The pace uses the same clock: the true time between two taps.
+    const interval = this.lastTapAt > 0 && sinceLast > 0 && sinceLast <= PAUSE_MS ? sinceLast : null;
     const rec = recordTap(this.ledger, this.replicaId, def.id, at, day, hourOf(at), interval);
     if (!rec) return false;
     if (this.ledger.replicas[this.replicaId]?.label === '') setReplicaLabel(this.ledger, this.replicaId, deviceLabel(), at);
     this.lastTapAt = at;
+    this.lastTapStamp = stamp;
     this.undoStack.push(rec);
     if (this.undoStack.length > 2000) this.undoStack.splice(0, 500);
 
@@ -357,6 +371,7 @@ export class TasbihApp {
       return;
     }
     this.lastTapAt = 0;
+    this.lastTapStamp = Number.NEGATIVE_INFINITY;
     if (this.session.count > 0) this.session.count -= 1;
     this.recompute();
     this.renderCounts(false);
@@ -394,6 +409,7 @@ export class TasbihApp {
   select(id: string): void {
     if (!this.ledger.dhikrs[id] || this.ledger.dhikrs[id]!.deleted) return;
     this.lastTapAt = 0;
+    this.lastTapStamp = Number.NEGATIVE_INFINITY;
     this.updateSettings({ activeId: id });
   }
 
@@ -480,15 +496,28 @@ export class TasbihApp {
   // Backup, transfer, sync
   // -------------------------------------------------------------------------
 
+  /** Call straight from the tap: the share sheet and claude.ai's save need the user's gesture. */
   async exportBackup(): Promise<string> {
     const at = this.clock();
     const name = `tasbih-sauvegarde-${dayKeyOf(at)}.json`;
-    const result = await saveFile(name, toExportFile(this.ledger, at));
+    const text = toExportFile(this.ledger, at);
+    const failed = 'Export impossible ici : utilise « Copier mon code ».';
+    if (this.target === 'artifact') {
+      if (!this.downloads) return failed;
+      try {
+        await this.downloads.save({ filename: name, data: text });
+        this.store.saveMeta({ ...this.store.loadMeta(), exportAt: at });
+        return `Sauvegarde enregistrée (${name}).`;
+      } catch (e) {
+        return (e as { code?: string } | null)?.code === 'declined' ? 'Export annulé.' : failed;
+      }
+    }
+    const result = await saveFile(name, text);
     if (result === 'shared' || result === 'downloaded') {
       this.store.saveMeta({ ...this.store.loadMeta(), exportAt: at });
       return result === 'shared' ? 'Sauvegarde partagée.' : `Sauvegarde téléchargée (${name}).`;
     }
-    return result === 'cancelled' ? 'Export annulé.' : 'Export impossible ici : utilise « Copier un code ».';
+    return result === 'cancelled' ? 'Export annulé.' : failed;
   }
 
   /** Call straight from the tap (no `await` before): see `copyLater`. */
@@ -548,7 +577,7 @@ export class TasbihApp {
   }
 
   canDownload(): boolean {
-    return this.target === 'pwa';
+    return this.target === 'pwa' || this.downloads !== null;
   }
 
   canUseGist(): boolean {
@@ -597,6 +626,13 @@ export class TasbihApp {
   }
 
   private async startClaudeSync(): Promise<void> {
+    void claudeRuntime()
+      ?.use('downloads')
+      .then((d) => {
+        this.downloads = (d as TasbihApp['downloads']) ?? null;
+        if (this.downloads) this.sheet.refresh();
+      })
+      .catch(() => undefined);
     const conn = await connectClaudeDb();
     if (!conn) {
       this.syncStatus = { phase: 'off', message: 'Synchronisation claude.ai indisponible ici : tes tasbih restent sur cet appareil.', lastSync: null };

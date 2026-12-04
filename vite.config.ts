@@ -61,8 +61,9 @@ function serviceWorker(): Plugin {
  */
 export const CSP = [
   "default-src 'none'",
-  "script-src 'self'",
-  "style-src 'self'",
+  // 'report-sample': a refusal event carries the start of the refused code (no report is sent anywhere).
+  "script-src 'self' 'report-sample'",
+  "style-src 'self' 'report-sample'",
   "img-src 'self'",
   "font-src 'self'",
   "connect-src 'self' https://api.github.com https://gist.githubusercontent.com",

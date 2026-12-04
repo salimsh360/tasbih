@@ -15,12 +15,35 @@ function expectedNetworkError(text: string, url: string): boolean {
   return text.startsWith('Failed to load resource') && url.startsWith('https://api.github.com/');
 }
 
+/**
+ * Chromium's notices when a page in a cross-origin frame (the claude.ai version) opens a
+ * dialog without a user gesture yet: the browser just skips the focus. Expected, harmless.
+ */
+const FRAME_NOTICES = [
+  /^Blocked autofocusing on a (<dialog> element|form control) in a cross-origin subframe\.$/,
+  /^Permissions policy violation: focus-without-user-activation/,
+];
+
+/** Every CSP refusal also logs its details (directive, source, line, start of the content). */
+async function reportCspDetails(target: Page | BrowserContext): Promise<void> {
+  await target.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      console.error(`CSP refus : ${e.effectiveDirective} · ${e.blockedURI || '-'} · ${e.sourceFile || '-'}:${e.lineNumber}:${e.columnNumber} · « ${e.sample} »`);
+    });
+  });
+}
+
+function expected(text: string, url: string): boolean {
+  return expectedNetworkError(text, url) || FRAME_NOTICES.some((re) => re.test(text));
+}
+
 export const test = base.extend<{ consoleErrors: string[] }>({
   consoleErrors: [
     async ({ page }, use) => {
+      await reportCspDetails(page);
       const errors: string[] = [];
       page.on('console', (m) => {
-        if (m.type() === 'error' && !expectedNetworkError(m.text(), m.location().url)) errors.push(m.text());
+        if (m.type() === 'error' && !expected(m.text(), m.location().url)) errors.push(m.text());
       });
       page.on('pageerror', (e) => errors.push(`exception : ${e.message}`));
       await use(errors);
@@ -148,10 +171,11 @@ export async function newDevice(browser: Browser, info: TestInfo, errors: string
     timezoneId: u.timezoneId,
     ...extra,
   });
+  await reportCspDetails(context);
   // Errors on the other device fail the test too.
   context.on('page', (p) => {
     p.on('console', (m) => {
-      if (m.type() === 'error' && !expectedNetworkError(m.text(), m.location().url)) errors.push(`(autre appareil) ${m.text()}`);
+      if (m.type() === 'error' && !expected(m.text(), m.location().url)) errors.push(`(autre appareil) ${m.text()}`);
     });
     p.on('pageerror', (e) => errors.push(`(autre appareil) exception : ${e.message}`));
   });

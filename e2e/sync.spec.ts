@@ -15,7 +15,10 @@ async function routeGitHub(ctx: BrowserContext, gh: FakeGitHub): Promise<void> {
   await ctx.route('https://api.github.com/**', async (route) => {
     const req = route.request();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    const r = gh.handle(req.method(), req.url(), await req.allHeaders(), req.postData());
+    const headers = await req.allHeaders();
+    const auth = (await req.headerValue('authorization')) ?? headers.authorization;
+    if (!auth) console.log(`[route] ${req.method()} ${req.url()} sans en-tête Authorization ; en-têtes vus : ${Object.keys(headers).join(', ')}`);
+    const r = gh.handle(req.method(), req.url(), auth ? { ...headers, authorization: auth } : headers, req.postData());
     return route.fulfill({ status: r.status, headers: { ...r.headers, ...cors }, body: r.body });
   });
 }
