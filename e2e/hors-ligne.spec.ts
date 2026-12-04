@@ -1,4 +1,4 @@
-import { expect, isPhone, isWebKit, seed, seededLedger, test } from './helpers';
+import { expect, isPhone, isWebKit, seed, seededLedger, test, totalLine } from './helpers';
 
 test('sans réseau : l’app s’ouvre quand même (service worker) et garde les comptes', async ({ page, context }) => {
   // Playwright's WebKit refuses every load once "offline" is simulated, even the ones the
@@ -14,11 +14,11 @@ test('sans réseau : l’app s’ouvre quand même (service worker) et garde les
   });
   if (isPhone(test.info())) await page.locator('#tap').tap({ position: { x: 200, y: 640 } });
   else await page.keyboard.press('Space');
-  await expect(page.locator('#count')).toHaveText('42');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(42));
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator('#count')).toHaveText('42');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(42));
   await expect(page.locator('.ar')).toHaveCSS('font-family', /Amiri Tasbih/);
   // The Arabic font really comes from the cache (not a fallback).
   expect(await page.evaluate(() => document.fonts.check('32px "Amiri Tasbih"', 'سبحان'))).toBe(true);

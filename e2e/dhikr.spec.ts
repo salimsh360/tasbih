@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, pastDays, seed, seededLedger, test } from './helpers';
+import { expect, pastDays, seed, seededLedger, test, totalLine } from './helpers';
 
 /** The model whose transliteration is exactly this (some models start the same way). */
 function presetNamed(page: Page, tr: string) {
@@ -27,7 +27,7 @@ test('ajouter un dhikr depuis un modèle, avec son objectif, et le choisir', asy
   // Back to the first one: its total is intact.
   await page.locator('#dhikr-btn').click();
   await sheet.locator('.dhikr-main', { hasText: 'Subḥāna-llāh' }).click();
-  await expect(page.locator('#count')).toHaveText('500');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(500));
 });
 
 test('modifier l’objectif : 100 000 avant une date', async ({ page }) => {
@@ -56,7 +56,7 @@ test('corriger le total (tasbih déjà faits ailleurs)', async ({ page }) => {
   await page.locator('#fix-total').fill('12345');
   await page.locator('dialog.sheet').getByRole('button', { name: 'Valider' }).click();
   await page.locator('dialog.sheet button[aria-label="Fermer"]').click();
-  await expect(page.locator('#count')).toHaveText(/^12\s345$/);
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(12_345));
 });
 
 test('recommencer à zéro : le compteur repart, l’ancien total reste dans l’historique', async ({ page }) => {
@@ -68,6 +68,7 @@ test('recommencer à zéro : le compteur repart, l’ancien total reste dans l�
   await expect(page.locator('dialog.sheet .sheet-title')).toHaveText('Recommencer à zéro ?');
   await page.locator('#confirm-btn').click();
   await expect(page.locator('#count')).toHaveText('0');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(0));
   await page.locator('#stats-btn').click();
   await expect(page.locator('dialog.sheet')).toContainText(/4\s321/);
 });

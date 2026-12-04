@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { Ledger } from '../src/core/ledger';
 import { totalOf } from '../src/core/ledger';
-import { expect, seededLedger, test } from './helpers';
+import { expect, seededLedger, test, totalLine } from './helpers';
 
 /**
  * The claude.ai version is one HTML file shown in a sandboxed frame (scripts allowed,
@@ -126,7 +126,7 @@ test('version artefact avec le compte Claude : les tasbih sont enregistrés, ret
   // Another device of the same account finds the counts (no welcome screen to fill in).
   await openInFrame(page, withClaudeRuntime(html, { [last.path!]: last.data }));
   await collectMessages(page);
-  await expect(app.locator('#count')).toHaveText('4');
+  await expect(app.locator('#goal-text')).toHaveText(totalLine(4));
   await expect(app.locator('#dhikr-btn')).toContainText('Subḥāna-llāh');
 
   // Backup file through claude.ai's save (the page cannot download by itself there).
@@ -156,7 +156,7 @@ test('artefact sur un nouvel appareil : l’accueil attend les compteurs du comp
   await expect(app.locator('dialog.sheet')).toBeHidden();
 
   // The account's counts arrive: no welcome to fill in, the same dhikr and total, plus the defaults.
-  await expect(app.locator('#count')).toHaveText('120');
+  await expect(app.locator('#goal-text')).toHaveText(totalLine(120));
   await expect(app.locator('#dhikr-btn')).toContainText('Subḥāna-llāh');
   await expect(app.locator('dialog.sheet')).toBeHidden();
   await app.locator('#dhikr-btn').click();

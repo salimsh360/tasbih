@@ -161,6 +161,15 @@ export function pastDays(today: string, values: number[]): SeedDay[] {
   });
 }
 
+/**
+ * The total as shown under the ring, in the goal line ("18 741 / 70 000 · …", "Objectif
+ * atteint : 100 / 100" or "Total 86"). The big number is the séance counter (↺ resets it).
+ */
+export function totalLine(n: number): RegExp {
+  const digits = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\\s');
+  return new RegExp(`^(?:Total\\s|Objectif atteint\\s:\\s)?${digits}(?:\\s/|$)`);
+}
+
 /** Reads the app state exposed for tests. */
 export async function state(page: Page): Promise<{ total: number; todayDone: number; active: string | null }> {
   return page.evaluate(() => (globalThis as unknown as { tasbih: { debugState(): { total: number; todayDone: number; active: string | null } } }).tasbih.debugState());

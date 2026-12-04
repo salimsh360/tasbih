@@ -5,7 +5,7 @@ Tasbih est une application web installable (PWA). Elle marche hors ligne, sur l'
 - **Compter sans regarder.** Tout l'écran sous la barre du haut est une zone de comptage. Un tasbih compte dès que le doigt touche l'écran, sans attendre qu'il se relève. Un rebond du doigt ne compte pas deux fois (réglable).
 - **Le chapelet à l'écran.** 33 perles, l'imam et le pompon. Un tour se termine à 33 (ou 99, 100…), avec un signal discret.
 - **Des dhikr prêts.** Taḥmīd (Al-ḥamdu li-llāh), takbīr (Allāhu akbar) et istighfār (Astaghfiru-llāh) sont dans « Mes dhikr » dès le départ, à côté du tien. Un dhikr d'office que tu supprimes ne revient pas.
-- **Un compteur de séance par appareil.** Le bouton ↺ en haut le remet à 0 (touche N sur PC). Le total vers 70 000 continue et reste synchronisé.
+- **Un compteur qu'on remet à 0, comme un compteur à la main.** Le grand chiffre (et le chapelet) compte ta séance sur cet appareil : le bouton ↺ en haut le remet à 0 (touche N sur PC). Le total vers 70 000 est affiché juste en dessous : il continue et reste synchronisé.
 - **Ne rien perdre.**
   - Chaque tasbih est enregistré tout de suite, avec une copie de secours.
   - Le bouton annuler retire le dernier tasbih.
@@ -53,7 +53,7 @@ Astuce : glisse l'icône dans le Dock pour l'avoir toujours sous le pouce.
 | Espace, Entrée, ↑, →, + | compter |
 | Retour arrière, Suppr, ↓, ←, −, Ctrl+Z | annuler le dernier |
 | F, puis Échap | entrer dans le mode concentration, puis en sortir |
-| N | nouvelle séance : compteur de séance à 0, le total continue |
+| N | remettre le compteur à 0 (le total continue) |
 | 1 … 9 | choisir le dhikr à cette place dans « Mes dhikr » |
 | P | ouvrir les progrès |
 | D | ouvrir mes dhikr |
@@ -111,7 +111,7 @@ Les autres cas :
 
 - **Remise à zéro.** Elle vaut pour tous les appareils, même si l'un d'eux modifie le dhikr au même moment. Deux remises à zéro faites en même temps sur deux appareils n'en font qu'une.
 - **Corriger le total.** La correction la plus récente remplace la précédente. Les tasbih faits après elle, sur n'importe quel appareil, s'y ajoutent normalement.
-- **Compteur de séance.** Il reste propre à chaque appareil et n'est pas synchronisé : c'est le total qui l'est.
+- **Le grand chiffre (compteur de séance).** Il reste propre à chaque appareil et n'est pas synchronisé : c'est le total, affiché en dessous, qui l'est.
 - **Deux fenêtres de l'app sur le même PC.** Chacune compte sous son propre identifiant d'appareil, donc rien ne s'écrase.
 
 ## Pour le développeur

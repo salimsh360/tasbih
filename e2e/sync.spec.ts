@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { FakeGitHub } from '../tests/support/fake-github';
-import { expect, isPhone, newDevice, ready, seed, seededLedger, test } from './helpers';
+import { expect, isPhone, newDevice, ready, seed, seededLedger, test, totalLine } from './helpers';
 
 const TOKEN = 'ghp_' + 'A'.repeat(36);
 
@@ -65,17 +65,17 @@ test('synchronisation GitHub : deux appareils, un seul total, sans perte', async
   await connect(p2, TOKEN);
   await expect(p2.locator('dialog.sheet .notice[data-phase="ok"]')).toContainText('Synchronisé');
   await p2.locator('dialog.sheet button[aria-label="Fermer"]').click();
-  await expect(p2.locator('#count')).toHaveText('300');
+  await expect(p2.locator('#goal-text')).toHaveText(totalLine(300));
   await expect(p2.locator('#dhikr-btn')).toContainText('Subḥāna-llāh');
   expect(gh.gistsOf('utilisateur-test')).toHaveLength(1);
 
   // Both count, then synchronise.
   // (The new device keeps the default protection against double touches: 150 ms.)
   await count(p2, 5, 200);
-  await expect(p2.locator('#count')).toHaveText('305');
+  await expect(p2.locator('#goal-text')).toHaveText(totalLine(305));
   await page.locator('dialog.sheet button[aria-label="Fermer"]').click();
   await count(page, 2);
-  await expect(page.locator('#count')).toHaveText('302');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(302));
 
   for (const p of [p2, page, p2]) {
     await p.locator('#settings-btn').click();
@@ -84,8 +84,8 @@ test('synchronisation GitHub : deux appareils, un seul total, sans perte', async
     await expect(p.locator('dialog.sheet .notice[data-phase="ok"]')).toBeVisible();
     await p.locator('dialog.sheet button[aria-label="Fermer"]').click();
   }
-  await expect(page.locator('#count')).toHaveText('307');
-  await expect(p2.locator('#count')).toHaveText('307');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(307));
+  await expect(p2.locator('#goal-text')).toHaveText(totalLine(307));
   const gist = gh.gistsOf('utilisateur-test')[0]!;
   expect(Object.keys(gist.files).filter((f) => /^tasbih-[0-9a-z]+\.json$/.test(f))).toHaveLength(2);
   await other.close();

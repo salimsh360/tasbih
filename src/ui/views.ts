@@ -863,7 +863,7 @@ export function openSettings(app: TasbihApp): void {
                   ['Espace, Entrée, ↑, +', 'compter'],
                   ['Retour arrière, ↓, −, Ctrl+Z', 'annuler'],
                   ['F', 'mode concentration'],
-                  ['N', 'nouvelle séance (compteur de séance à 0)'],
+                  ['N', 'remettre le compteur à 0 (le total continue)'],
                   ['1 … 9', 'choisir le dhikr n° 1 à 9 de la liste'],
                   ['P', 'progrès'],
                   ['D', 'mes dhikr'],

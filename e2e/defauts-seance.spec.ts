@@ -1,5 +1,5 @@
 import type { Page, TestInfo } from '@playwright/test';
-import { expect, isPhone, ready, seed, seededLedger, state, test } from './helpers';
+import { expect, isPhone, ready, seed, seededLedger, state, test, totalLine } from './helpers';
 
 const FAST = { guardMs: 0 };
 
@@ -32,7 +32,7 @@ test('istighfar, takbir et taḥmīd sont là d’office, une seule fois, sans t
   expect(layout.sameLine).toBe(true);
   if (isPhone(test.info())) expect(layout.width).toBeGreaterThan(page.viewportSize()!.width * 0.6);
   await expect(page.locator('#dhikr-btn')).toContainText('Subḥāna-llāh');
-  await expect(page.locator('#count')).toHaveText('41');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(41));
 
   await page.locator('#dhikr-btn').click();
   const items = page.locator('.dhikr-item');
@@ -44,7 +44,7 @@ test('istighfar, takbir et taḥmīd sont là d’office, une seule fois, sans t
 
   // Opened again: nothing added twice, no message again.
   await page.reload();
-  await expect(page.locator('#count')).toHaveText('41');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(41));
   await page.locator('#dhikr-btn').click();
   await expect(page.locator('.dhikr-item')).toHaveCount(4);
   await expect(page.locator('.toast')).not.toContainText('sont prêts');
@@ -66,45 +66,52 @@ test('ajouter un modèle déjà dans la liste : pas de doublon, il est choisi', 
   await expect(page.locator('.dhikr-item')).toHaveCount(4);
 });
 
-test('compteur de séance : remis à 0 par le bouton, le total continue', async ({ page }, info) => {
+test('bouton ↺ : le grand chiffre revient à 0, le total continue', async ({ page }, info) => {
   await seed(page, seededLedger({ adj: 41 }), FAST);
   await page.goto('/');
-  const seanceBtn = page.locator('#seance-btn');
-  await expect(seanceBtn).toBeDisabled();
+  const resetBtn = page.locator('#seance-btn');
+  // The big number counts this séance; the total (41, from before) is the line under the ring.
+  await expect(page.locator('#count')).toHaveText('0');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(41));
+  await expect(resetBtn).toBeDisabled();
 
   await count(page, info, 3);
-  await expect(page.locator('#count')).toHaveText('44');
-  await expect(page.locator('#session-text')).toHaveText(/^Séance 3/);
-  await expect(seanceBtn).toBeEnabled();
+  await expect(page.locator('#count')).toHaveText('3');
+  await expect(page.locator('#round')).toHaveText('tour 1 · 3/33');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(44));
+  await expect(resetBtn).toBeEnabled();
 
-  await seanceBtn.click();
-  await expect(page.locator('.toast')).toContainText('Nouvelle séance : 0 (la précédente : 3). Le total continue.');
-  await expect(page.locator('#session-text')).toHaveText('');
-  await expect(page.locator('#count')).toHaveText('44');
-  await expect(seanceBtn).toBeDisabled();
+  await resetBtn.click();
+  await expect(page.locator('.toast')).toContainText('Compteur remis à 0 (il était à 3). Total : 44, il continue.');
+  await expect(page.locator('#count')).toHaveText('0');
+  await expect(page.locator('#round')).toHaveText('tour 1 · 0/33');
+  await expect(page.locator('.ring .b.on')).toHaveCount(0);
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(44));
+  await expect(resetBtn).toBeDisabled();
 
   await count(page, info, 1);
-  await expect(page.locator('#session-text')).toHaveText(/^Séance 1/);
-  await expect(page.locator('#count')).toHaveText('45');
+  await expect(page.locator('#count')).toHaveText('1');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(45));
 
-  // The séance belongs to this device and survives a reopening; the total is unchanged.
+  // The counter belongs to this device and survives a reopening; the total is unchanged.
   await page.reload();
-  await expect(page.locator('#count')).toHaveText('45');
-  await expect(page.locator('#session-text')).toHaveText(/^Séance 1/);
+  await expect(page.locator('#count')).toHaveText('1');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(45));
   expect((await state(page)).total).toBe(45);
 });
 
-test('PC : touche N (nouvelle séance) et touches 1…9 (choisir un dhikr)', async ({ page }) => {
+test('PC : touche N (compteur à 0) et touches 1…9 (choisir un dhikr)', async ({ page }) => {
   test.skip(isPhone(test.info()), 'clavier');
   await seed(page, seededLedger({ adj: 41 }), FAST);
   await page.goto('/');
-  await expect(page.locator('#count')).toHaveText('41');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(41));
+  await ready(page);
   await page.keyboard.press('Space');
   await page.keyboard.press('Space');
-  await expect(page.locator('#session-text')).toHaveText(/^Séance 2/);
+  await expect(page.locator('#count')).toHaveText('2');
   await page.keyboard.press('n');
-  await expect(page.locator('#session-text')).toHaveText('');
-  await expect(page.locator('#count')).toHaveText('43');
+  await expect(page.locator('#count')).toHaveText('0');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(43));
 
   await page.keyboard.press('2');
   await expect(page.locator('#dhikr-btn')).toContainText('Al-ḥamdu li-llāh');
@@ -114,5 +121,6 @@ test('PC : touche N (nouvelle séance) et touches 1…9 (choisir un dhikr)', asy
   await expect(page.locator('#dhikr-btn')).toContainText('Astaghfiru-llāh');
   await page.keyboard.press('1');
   await expect(page.locator('#dhikr-btn')).toContainText('Subḥāna-llāh');
-  await expect(page.locator('#count')).toHaveText('43');
+  await expect(page.locator('#count')).toHaveText('0');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(43));
 });

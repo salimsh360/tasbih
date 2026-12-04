@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, isPhone, isWebKit, newDevice, seed, seededLedger, state, test } from './helpers';
+import { expect, isPhone, isWebKit, newDevice, seed, seededLedger, state, test, totalLine } from './helpers';
 
 test('code de transfert : copier sur un appareil, fusionner sur un autre (deux fois sans doublon)', async ({ browser, page, context, consoleErrors }) => {
   const webkit = isWebKit(test.info());
@@ -37,7 +37,7 @@ test('code de transfert : copier sur un appareil, fusionner sur un autre (deux f
   await p2.locator('#merge-code').click();
   await expect(p2.locator('dialog.sheet .notice')).toContainText('Déjà à jour');
   await p2.locator('dialog.sheet button[aria-label="Fermer"]').click();
-  await expect(p2.locator('#count')).toHaveText(/^2\s500$/);
+  await expect(p2.locator('#goal-text')).toHaveText(totalLine(2_500));
   await expect(p2.locator('#dhikr-btn')).toContainText('Subḥāna-llāh');
   await other.close();
 });

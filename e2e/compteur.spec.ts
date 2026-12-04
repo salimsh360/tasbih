@@ -1,5 +1,5 @@
 import type { Page, TestInfo } from '@playwright/test';
-import { expect, isPhone, ready, seed, seededLedger, state, test } from './helpers';
+import { expect, isPhone, ready, seed, seededLedger, state, test, totalLine } from './helpers';
 
 const FAST = { guardMs: 0 };
 
@@ -85,6 +85,9 @@ test('page occupée un instant : deux vraies touches comptent pour deux, même t
 test('fin de tour : 33/33, l’annonce, puis le tour suivant', async ({ page }, info) => {
   await seed(page, seededLedger({ adj: 32 }), FAST);
   await page.goto('/');
+  // The beads follow the counter of the séance (0 here), not the total (32).
+  await expect(page.locator('#round')).toHaveText('tour 1 · 0/33');
+  await count(page, info, 32);
   await expect(page.locator('#round')).toHaveText('tour 1 · 32/33');
   await count(page, info);
   await expect(page.locator('#round')).toHaveText('tour 1 · 33/33');
@@ -93,6 +96,7 @@ test('fin de tour : 33/33, l’annonce, puis le tour suivant', async ({ page }, 
   await count(page, info);
   await expect(page.locator('#round')).toHaveText('tour 2 · 1/33');
   await expect(page.locator('.ring .b.on')).toHaveCount(1);
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(66));
 });
 
 test('annuler le dernier tasbih (bouton, et clavier sur PC)', async ({ page }, info) => {
@@ -117,9 +121,11 @@ test('les tasbih restent après avoir fermé puis rouvert l’app', async ({ pag
   await seed(page, seededLedger({ adj: 100 }), FAST);
   await page.goto('/');
   await count(page, info, 7);
-  await expect(page.locator('#count')).toHaveText('107');
+  await expect(page.locator('#count')).toHaveText('7');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(107));
   await page.reload();
-  await expect(page.locator('#count')).toHaveText('107');
+  await expect(page.locator('#count')).toHaveText('7');
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(107));
   expect((await state(page)).total).toBe(107);
 });
 

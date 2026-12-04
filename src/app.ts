@@ -232,7 +232,7 @@ export class TasbihApp {
     const dhikrBtn = h('button', { class: 'pill', type: 'button', id: 'dhikr-btn', 'aria-haspopup': 'dialog', title: 'Mes dhikr' });
     const syncDot = h('span', { class: 'sync-dot', hidden: true, title: '' });
     const undoBtn = btn('Annuler le dernier tasbih', 'undo', 'undo-btn');
-    const seanceBtn = btn('Nouvelle séance : remettre le compteur de séance à 0 (le total continue)', 'reset', 'seance-btn');
+    const seanceBtn = btn('Remettre le compteur à 0 (le total continue)', 'reset', 'seance-btn');
     const focusBtn = btn('Mode concentration (écran noir)', 'moon', 'focus-btn');
     const statsBtn = btn('Progrès et statistiques', 'chart', 'stats-btn');
     const settingsBtn = btn('Réglages', 'sliders', 'settings-btn');
@@ -409,7 +409,9 @@ export class TasbihApp {
     this.plan = this.makePlan(def);
 
     const t = this.total;
-    const roundDone = def.cycle > 0 && t % def.cycle === 0;
+    const s = this.seance[def.id] ?? 0;
+    // The ring shows the séance: a round ends on it. The 1 000 steps and the goal follow the total.
+    const roundDone = def.cycle > 0 && s > 0 && s % def.cycle === 0;
     const thousand = t % 1000 === 0;
     const goalReached = def.goal > 0 && t === def.goal;
     if (goalReached) {
@@ -426,7 +428,7 @@ export class TasbihApp {
     this.renderCounts(true);
     if (roundDone) {
       this.ring.pulse();
-      this.announce(`Tour terminé : ${this.num(t)}`);
+      this.announce(`Tour terminé : ${this.num(s)}`);
     }
     if (thousand && !goalReached) this.toast(`Palier : ${this.num(t)}`);
     if (goalReached) setTimeout(() => openCelebration(this), 450);
@@ -457,20 +459,24 @@ export class TasbihApp {
     if (this.session.count > 0) this.session.count -= 1;
     this.recompute();
     this.renderCounts(false);
-    this.toast(`Annulé : ${this.num(this.total)}`);
+    this.toast(`Annulé. Total : ${this.num(this.total)}`);
     this.announce(`Annulé, total ${this.num(this.total)}`);
     this.changed();
   }
 
-  /** "Nouvelle séance": this device's session counters go back to 0; the totals continue. */
+  /**
+   * The ↺ button: the counter (the big number, this device's séance) goes back to 0, like on
+   * a hand counter. The total toward the goal continues, on every device.
+   */
   newSeance(): void {
     const before = this.active ? (this.seance[this.active.id] ?? 0) : 0;
     this.seance = Object.create(null) as Record<string, number>;
     this.session = { start: 0, last: 0, count: 0 };
     this.store.saveSeance(this.seance);
     this.renderCounts(false);
-    this.toast(before > 0 ? `Nouvelle séance : 0 (la précédente : ${this.num(before)}). Le total continue.` : 'Nouvelle séance : 0. Le total continue.');
-    this.announce('Compteur de séance remis à zéro');
+    const total = this.active ? ` Total : ${this.num(this.total)}, il continue.` : '';
+    this.toast(`Compteur remis à 0${before > 0 ? ` (il était à ${this.num(before)})` : ''}.${total}`);
+    this.announce('Compteur remis à zéro');
   }
 
   seanceOf(id: string): number {
@@ -540,6 +546,8 @@ export class TasbihApp {
   resetDhikr(id: string): void {
     if (!resetDef(this.ledger, this.replicaId, id, this.clock())) return;
     this.undoStack = this.undoStack.filter((r) => r.dhikrId !== id);
+    delete this.seance[id];
+    this.store.saveSeance(this.seance);
     this.afterEdit();
     this.toast('Compteur remis à zéro. L’ancien total reste dans l’historique.');
   }
@@ -912,17 +920,20 @@ export class TasbihApp {
     }
     const t = this.total;
     const p = this.plan;
-    ui.count.textContent = this.num(t);
+    // The big number is the counter of this séance (↺ puts it back to 0, like a hand counter);
+    // the total toward the goal is the line under the ring, and it never goes back.
+    const s = this.seance[def.id] ?? 0;
+    ui.count.textContent = this.num(s);
     if (def.cycle > 0) {
-      const complete = t > 0 && t % def.cycle === 0;
-      const pos = complete ? def.cycle : t % def.cycle;
-      const round = complete ? t / def.cycle : Math.floor(t / def.cycle) + 1;
+      const complete = s > 0 && s % def.cycle === 0;
+      const pos = complete ? def.cycle : s % def.cycle;
+      const round = complete ? s / def.cycle : Math.floor(s / def.cycle) + 1;
       ui.round.textContent = `tour ${this.num(round)} · ${this.num(pos)}/${this.num(def.cycle)}`;
       this.ring.show(pos);
       this.ring.setArc(pos / def.cycle);
     } else {
-      ui.round.textContent = def.goal > 0 ? `sur ${this.num(def.goal)}` : 'sans tours';
-      this.ring.setArc(def.goal > 0 ? p.ratio : (t % 1000) / 1000);
+      ui.round.textContent = 'séance';
+      this.ring.setArc(def.goal > 0 ? p.ratio : (s % 1000) / 1000);
     }
     if (def.goal > 0) {
       ui.goalBar.hidden = false;
@@ -945,18 +956,14 @@ export class TasbihApp {
       ui.todayText.textContent = `Aujourd’hui ${this.num(this.todayDone)}`;
       ui.todayText.dataset.done = 'false';
     }
-    const seance = this.seance[def.id] ?? 0;
-    if (seance > 0) {
-      let detail = '';
-      if (this.session.count > 0 && this.clock() - this.session.last < SESSION_GAP_MS) {
-        const minutes = (this.session.last - this.session.start) / 60_000;
-        detail = `${minutes >= 1 ? ` · ${fmtDuration(minutes)}` : ''}${minutes > 0.2 ? ` · ${fmtPace(this.session.count / minutes)}` : ''}`;
-      }
-      ui.sessionText.textContent = `Séance ${this.num(seance)}${detail}`;
-      ui.appEl.dataset.started = 'true';
-    } else {
-      ui.sessionText.textContent = '';
+    // While counting: how long, and at what pace.
+    let detail: string[] = [];
+    if (s > 0 && this.session.count > 0 && this.clock() - this.session.last < SESSION_GAP_MS) {
+      const minutes = (this.session.last - this.session.start) / 60_000;
+      detail = [minutes >= 1 ? fmtDuration(minutes) : '', minutes > 0.2 ? fmtPace(this.session.count / minutes) : ''].filter(Boolean);
     }
+    ui.sessionText.textContent = detail.join(' · ');
+    if (s > 0) ui.appEl.dataset.started = 'true';
     ui.seanceBtn.disabled = Object.keys(this.seance).every((k) => !this.seance[k]);
     if (fromTap) {
       ui.appEl.dataset.started = 'true';

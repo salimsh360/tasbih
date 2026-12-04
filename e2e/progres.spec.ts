@@ -1,4 +1,4 @@
-import { expect, isPhone, pastDays, ready, seed, seededLedger, test } from './helpers';
+import { expect, isPhone, pastDays, ready, seed, seededLedger, test, totalLine } from './helpers';
 
 // 20 days of history before Friday 4 December 2026, ~52 tasbih per minute.
 const VALUES = [900, 1100, 1000, 0, 1300, 950, 1000, 1200, 800, 1000, 1050, 0, 1400, 1000, 990, 1100, 1000, 700, 1250, 1000];
@@ -22,7 +22,7 @@ test('écran Progrès : assistant, 7 jours, régularité, appareils', async ({ p
   // One tasbih on this device: the history then comes from two devices.
   if (!isPhone(test.info())) await page.keyboard.press('Space');
   else await page.locator('#tap').tap({ position: { x: 200, y: 640 } });
-  await expect(page.locator('#count')).toHaveText(/^18\s741$/);
+  await expect(page.locator('#goal-text')).toHaveText(totalLine(18_741));
   if (!isPhone(test.info())) await page.keyboard.press('p');
   else await page.locator('#stats-btn').click();
   const sheet = page.locator('dialog.sheet');
