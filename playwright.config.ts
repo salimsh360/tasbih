@@ -38,7 +38,12 @@ export default defineConfig({
   projects: [
     { name: 'iphone', use: iphone },
     { name: 'pc', use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
-    ...(process.env.TASBIH_WEBKIT === '1' ? [{ name: 'iphone-webkit', use: { ...iphone, browserName: 'webkit' as const } }] : []),
+    // No automatic screenshot with WebKit: to take one, Playwright inserts a <style>body {}</style>
+    // in the page (to sync animations), which the app's CSP rightly refuses — a console error
+    // that would fail the test. Playwright also screenshots every context a test closes.
+    ...(process.env.TASBIH_WEBKIT === '1'
+      ? [{ name: 'iphone-webkit', use: { ...iphone, browserName: 'webkit' as const, screenshot: 'off' as const } }]
+      : []),
   ],
   webServer: {
     command: `npx vite preview --port ${PORT} --strictPort`,

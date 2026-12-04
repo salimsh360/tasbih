@@ -4,6 +4,10 @@ import { expect, isPhone, newDevice, ready, seed, seededLedger, test } from './h
 
 const TOKEN = 'ghp_' + 'A'.repeat(36);
 
+// Playwright's route() does not see the requests of a page controlled by a service worker in
+// WebKit (they would reach the real api.github.com). The offline copy is tested elsewhere.
+test.use({ serviceWorkers: 'block' });
+
 /** The browser's requests to api.github.com are answered by the in-memory GitHub (CORS included). */
 async function routeGitHub(ctx: BrowserContext, gh: FakeGitHub): Promise<void> {
   const cors = {
@@ -53,7 +57,7 @@ test('synchronisation GitHub : deux appareils, un seul total, sans perte', async
   expect(gh.gistsOf('utilisateur-test')).toHaveLength(1);
 
   // Second device, brand new: "Synchroniser" from the welcome screen finds the counts.
-  const other = await newDevice(browser, test.info(), consoleErrors);
+  const other = await newDevice(browser, test.info(), consoleErrors, { serviceWorkers: 'block' });
   await routeGitHub(other, gh);
   const p2 = await other.newPage();
   await p2.goto('/');
