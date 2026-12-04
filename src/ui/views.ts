@@ -1,7 +1,7 @@
 /** Content of the sheets: welcome, dhikr list and editor, progress, settings, backup, sync. */
 import type { ProgressModel, TasbihApp } from '../app';
 import { addDays, dayKeyOf, diffDays, isDayKey, type DayKey } from '../core/dates';
-import { fmtDay, fmtDuration, fmtDurationShort, fmtHourRange, fmtPace, fmtPercent, fmtShortDay, fmtWeekdayLetter, plural } from '../core/format';
+import { fmtDay, fmtDuration, fmtDurationShort, fmtHourRange, fmtPace, fmtPercent, fmtShortDay, fmtWeekdayLetter, frenchSpacing, plural } from '../core/format';
 import { type DhikrDef, type DhikrInput } from '../core/ledger';
 import { computePlan, daysForMinutes } from '../core/plan';
 import { CYCLE_CHOICES, GOAL_CHOICES, PRESETS, type Preset } from '../core/presets';
@@ -274,7 +274,7 @@ export function openWelcome(app: TasbihApp): void {
     render(body) {
       const refresh = () => app.sheet.refresh('welcome');
       const hint = h('p', { class: 'plan-hint', id: 'plan-hint' });
-      const updateHint = () => (hint.textContent = planHint(app, form, preset.ar, preset.tr, 0, null));
+      const updateHint = () => (hint.textContent = frenchSpacing(planHint(app, form, preset.ar, preset.tr, 0, null)));
       updateHint();
       add(body, 
         h('p', { class: 'lead' }, 'Choisis ton dhikr et ton objectif. Istighfar, takbir et taḥmīd seront aussi prêts dans « Mes dhikr ». Tout reste sur ton appareil, sans compte ni publicité.'),
@@ -381,7 +381,7 @@ export function openEditor(app: TasbihApp, def: DhikrDef | null, push: boolean):
         const measuredPace = measured?.paceMeasured ? measured.pace : null;
         const hint = h('p', { class: 'plan-hint', id: 'plan-hint' });
         const doneToday = def ? app.todayCount(def.id) : 0;
-        const updateHint = () => (hint.textContent = planHint(app, form, text.ar, text.tr, total, measuredPace, doneToday));
+        const updateHint = () => (hint.textContent = frenchSpacing(planHint(app, form, text.ar, text.tr, total, measuredPace, doneToday)));
         updateHint();
 
         if (!def) {

@@ -1,4 +1,5 @@
 /** Tiny DOM helpers: text is always set as text (never parsed as HTML). */
+import { frenchSpacing } from '../core/format';
 
 export type Child = Node | string | number | null | undefined | false;
 type Handler = (event: never) => void;
@@ -35,7 +36,7 @@ function apply(el: Element, props: Props | null | undefined): void {
 function append(el: Element, children: (Child | Child[])[]): void {
   for (const child of children.flat()) {
     if (child === null || child === undefined || child === false) continue;
-    el.append(typeof child === 'string' || typeof child === 'number' ? document.createTextNode(String(child)) : child);
+    el.append(typeof child === 'string' ? document.createTextNode(frenchSpacing(child)) : typeof child === 'number' ? document.createTextNode(String(child)) : child);
   }
 }
 

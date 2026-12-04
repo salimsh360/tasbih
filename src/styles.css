@@ -191,7 +191,8 @@ a { color: var(--lit); }
 /* ---------- toast ---------- */
 .toast {
   position: absolute; left: 50%; z-index: 20; bottom: calc(env(safe-area-inset-bottom) + 16px);
-  max-width: min(92vw, 460px); padding: 10px 16px; border-radius: 14px;
+  /* Content width up to the limit (left: 50% alone would wrap at half the screen). */
+  width: max-content; max-width: min(92vw, 460px); padding: 10px 16px; border-radius: 14px;
   background: var(--toast-bg); color: var(--toast-ink); font-size: 14px; text-align: center;
   opacity: 0; transform: translate(-50%, 16px); pointer-events: none; transition: opacity 0.2s, transform 0.2s;
 }

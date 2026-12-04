@@ -16,6 +16,13 @@ test('istighfar, takbir et taḥmīd sont là d’office, une seule fois, sans t
   await seed(page, seededLedger({ adj: 41 }), FAST);
   await page.goto('/');
   await expect(page.locator('.toast')).toContainText('Istighfar, takbir et taḥmīd sont prêts dans « Mes dhikr ».');
+  // The message uses the screen's width (not half of it): one line, « » kept with their words.
+  const lines = await page.locator('.toast').evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+  });
+  expect(lines).toBe(1);
   await expect(page.locator('#dhikr-btn')).toContainText('Subḥāna-llāh');
   await expect(page.locator('#count')).toHaveText('41');
 

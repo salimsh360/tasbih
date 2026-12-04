@@ -4,7 +4,7 @@
  * a few numbers updated, two beads re-coloured, no re-render of the page.
  */
 import { dayKeyOf, hourOf, type DayKey } from './core/dates';
-import { fmtDuration, fmtInt, fmtPace, fmtPercent, toArabicDigits } from './core/format';
+import { fmtDuration, fmtInt, fmtPace, fmtPercent, frenchSpacing, toArabicDigits } from './core/format';
 import { ensureDefaults } from './core/defaults';
 import { isSafeId } from './core/ids';
 import { buildInsights, type Insight } from './core/insights';
@@ -1066,7 +1066,7 @@ export class TasbihApp {
 
   toast(message: string, ms = 2600): void {
     const el = this.ui.toast;
-    el.textContent = message;
+    el.textContent = frenchSpacing(message);
     el.dataset.show = 'true';
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => (el.dataset.show = 'false'), ms);

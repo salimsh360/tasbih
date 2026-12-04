@@ -33,6 +33,14 @@ export function fmtDuration(minutes: number): string {
 }
 
 /** Same, for a figure in a small card: 0.4 → "< 1 min". */
+/**
+ * French typography: never a line break right after « or right before », :, ;, ? or !
+ * (a lone "»" or "?" at the start of a line). The spaces there become non-breaking.
+ */
+export function frenchSpacing(text: string): string {
+  return text.replace(/« /g, `«${NBSP}`).replace(/ ([»:;?!])/g, `${NBSP}$1`);
+}
+
 export function fmtDurationShort(minutes: number): string {
   return Number.isFinite(minutes) && minutes >= 0 && minutes < 1 ? `<${NBSP}1${NBSP}min` : fmtDuration(minutes);
 }

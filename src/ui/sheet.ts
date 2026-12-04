@@ -1,4 +1,5 @@
 /** One modal sheet (native <dialog>) whose content is swapped between views, with a back stack. */
+import { frenchSpacing } from '../core/format';
 import { h, on, replace } from './dom';
 import { icon } from './icons';
 
@@ -85,7 +86,7 @@ export class Sheet {
     const scroll = this.body.scrollTop;
     // Keep keyboard focus inside the sheet when its content is rebuilt.
     const focusedId = (document.activeElement as HTMLElement | null)?.id;
-    this.titleEl.textContent = view.title;
+    this.titleEl.textContent = frenchSpacing(view.title);
     this.backBtn.hidden = this.stack.length <= 1;
     this.dialog.dataset.view = view.key;
     replace(this.body);

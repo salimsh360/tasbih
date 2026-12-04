@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dayKeyOf, diffDays, isDayKey, weekdayOf } from '../src/core/dates';
-import { fmtDay, fmtDuration, fmtDurationShort, fmtInt, fmtPercent, toArabicDigits } from '../src/core/format';
+import { fmtDay, fmtDuration, fmtDurationShort, fmtInt, fmtPercent, frenchSpacing, toArabicDigits } from '../src/core/format';
 import { buildInsights } from '../src/core/insights';
 import type { DayAgg } from '../src/core/ledger';
 import { computePlan } from '../src/core/plan';
@@ -154,5 +154,19 @@ describe('réglages', () => {
     expect(s.dayStartHour).toBe(4);
     expect(s.activeId).toBeNull();
     expect(s.sound).toBe(true);
+  });
+});
+
+describe('typographie française', () => {
+  const NB = '\u00a0';
+  it('« » : ; ? ! jamais seuls en début de ligne (espaces insécables)', () => {
+    expect(frenchSpacing('prêts dans « Mes dhikr ».')).toBe(`prêts dans «${NB}Mes dhikr${NB}».`);
+    expect(frenchSpacing('Recommencer à zéro ?')).toBe(`Recommencer à zéro${NB}?`);
+    expect(frenchSpacing('Pour finir le jeudi 11 février : 1 000 aujourd’hui ; bravo !')).toBe(`Pour finir le jeudi 11 février${NB}: 1 000 aujourd’hui${NB}; bravo${NB}!`);
+  });
+  it('ne touche à rien d’autre, et une deuxième fois ne change rien', () => {
+    expect(frenchSpacing('https://salimsh360.github.io/tasbih/ · 12/33')).toBe('https://salimsh360.github.io/tasbih/ · 12/33');
+    const once = frenchSpacing('« A » : B ?');
+    expect(frenchSpacing(once)).toBe(once);
   });
 });
