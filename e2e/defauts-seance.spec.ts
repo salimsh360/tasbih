@@ -16,13 +16,21 @@ test('istighfar, takbir et taḥmīd sont là d’office, une seule fois, sans t
   await seed(page, seededLedger({ adj: 41 }), FAST);
   await page.goto('/');
   await expect(page.locator('.toast')).toContainText('Istighfar, takbir et taḥmīd sont prêts dans « Mes dhikr ».');
-  // The message uses the screen's width (not half of it): one line, « » kept with their words.
-  const lines = await page.locator('.toast').evaluate((el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+  // The message uses the screen's width (not half of it), and « » stays with its word
+  // (checked on the layout, whatever the font: CI's is much wider).
+  const layout = await page.locator('.toast').evaluate((el) => {
+    const text = el.firstChild as Text;
+    const top = (i: number) => {
+      const r = document.createRange();
+      r.setStart(text, i);
+      r.setEnd(text, i + 1);
+      return Math.round(r.getBoundingClientRect().top);
+    };
+    const close = text.data.lastIndexOf('»');
+    return { width: el.getBoundingClientRect().width, sameLine: top(close) === top(close - 2) };
   });
-  expect(lines).toBe(1);
+  expect(layout.sameLine).toBe(true);
+  if (isPhone(test.info())) expect(layout.width).toBeGreaterThan(page.viewportSize()!.width * 0.6);
   await expect(page.locator('#dhikr-btn')).toContainText('Subḥāna-llāh');
   await expect(page.locator('#count')).toHaveText('41');
 
