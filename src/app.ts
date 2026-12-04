@@ -264,11 +264,13 @@ export class TasbihApp {
     const hapticLabel = h('label', { class: 'haptic', 'aria-hidden': 'true' }, hapticInput);
     const ar = h('p', { class: 'ar', lang: 'ar', dir: 'rtl' });
     const meaning = h('p', { class: 'meaning' });
+    // The big number is this séance (↺ puts it back to 0); the total is in the card below.
+    const countLabel = h('span', { class: 'count-label', id: 'count-label' }, 'Séance');
     const count = h('output', { class: 'count', id: 'count', 'aria-live': 'off' }, '0');
     const round = h('span', { class: 'round', id: 'round' });
     // A soft light behind the string (it brightens at each tasbih) and a disc under the number.
     const aura = h('div', { class: 'aura', 'aria-hidden': 'true' });
-    const ringWrap = h('div', { class: 'ring-wrap' }, aura, h('div', { class: 'disc', 'aria-hidden': 'true' }), this.ring.el, h('div', { class: 'count-box' }, count, round));
+    const ringWrap = h('div', { class: 'ring-wrap' }, aura, h('div', { class: 'disc', 'aria-hidden': 'true' }), this.ring.el, h('div', { class: 'count-box' }, countLabel, count, round));
     const goalFill = h('span', { class: 'goal-fill' });
     const goalBar = h('div', { class: 'goal-bar', role: 'progressbar', 'aria-label': 'Progression vers l’objectif', 'aria-valuemin': 0, 'aria-valuemax': 100 }, goalFill);
     const goalText = h('p', { class: 'goal-text', id: 'goal-text' });
@@ -278,7 +280,7 @@ export class TasbihApp {
     const ripples = h('div', { class: 'ripples', 'aria-hidden': 'true' }, [0, 1, 2, 3].map(() => h('span', { class: 'ripple' })));
     const tap = h(
       'main',
-      { class: 'tap', id: 'tap', role: 'button', tabIndex: 0, 'aria-label': 'Compter un tasbih', 'aria-describedby': 'count goal-text' },
+      { class: 'tap', id: 'tap', role: 'button', tabIndex: 0, 'aria-label': 'Compter un tasbih', 'aria-describedby': 'count-label count goal-text' },
       ripples,
       h('div', { class: 'dhikr' }, ar, meaning),
       ringWrap,

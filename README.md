@@ -5,7 +5,7 @@ Tasbih est une application web installable (PWA). Elle marche hors ligne, sur l'
 - **Compter sans regarder.** Tout l'écran sous la barre du haut est une zone de comptage. Un tasbih compte dès que le doigt touche l'écran, sans attendre qu'il se relève. Un rebond du doigt ne compte pas deux fois (réglable).
 - **Le chapelet à l'écran.** 33 perles, l'imam et le pompon. Un tour se termine à 33 (ou 99, 100…), avec un signal discret.
 - **Des dhikr prêts.** Taḥmīd (Al-ḥamdu li-llāh), takbīr (Allāhu akbar) et istighfār (Astaghfiru-llāh) sont dans « Mes dhikr » dès le départ, à côté du tien. Un dhikr d'office que tu supprimes ne revient pas.
-- **Un compteur qu'on remet à 0, comme un compteur à la main.** Le grand chiffre (et le chapelet) compte ta séance sur cet appareil : le bouton ↺ en haut le remet à 0 (touche N sur PC). Le total vers 70 000 est affiché juste en dessous : il continue et reste synchronisé.
+- **Un compteur qu'on remet à 0, comme un compteur à la main.** Le grand chiffre, marqué « Séance » (et le chapelet), compte ta séance sur cet appareil : le bouton ↺ en haut le remet à 0 (touche N sur PC). Le total vers 70 000 est dans la carte en dessous : il continue et reste synchronisé. La différence entre les deux, c'est ce que tu avais compté avant ton dernier ↺.
 - **Ne rien perdre.**
   - Chaque tasbih est enregistré tout de suite, avec une copie de secours.
   - Le bouton annuler retire le dernier tasbih.

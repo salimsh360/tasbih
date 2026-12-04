@@ -70,7 +70,8 @@ test('bouton ↺ : le grand chiffre revient à 0, le total continue', async ({ p
   await seed(page, seededLedger({ adj: 41 }), FAST);
   await page.goto('/');
   const resetBtn = page.locator('#seance-btn');
-  // The big number counts this séance; the total (41, from before) is the line under the ring.
+  // The big number counts this séance (and says so); the total (41, from before) is in the card.
+  await expect(page.locator('#count-label')).toHaveText('Séance');
   await expect(page.locator('#count')).toHaveText('0');
   await expect(page.locator('#goal-text')).toHaveText(totalLine(41));
   await expect(resetBtn).toBeDisabled();

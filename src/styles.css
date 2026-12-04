@@ -157,6 +157,7 @@ a { color: var(--lit); }
   letter-spacing: -0.045em; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .digit { display: inline-block; will-change: transform; }
+.count-label { margin-bottom: 6px; font-size: 12px; font-weight: 650; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
 .round {
   margin-top: 12px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
   color: var(--lit); background: color-mix(in srgb, var(--lit) 12%, transparent);
@@ -219,6 +220,7 @@ a { color: var(--lit); }
 .app[data-focus='true'] .count { color: #a3b1ac; }
 .app[data-focus='true'] .ripple { display: none; }
 .app[data-focus='true'] .aura, .app[data-focus='true'] .disc { display: none; }
+.app[data-focus='true'] .count-label { visibility: hidden; }
 .app[data-focus='true'] { background: #000; }
 
 /* ---------- side panel (PC) ---------- */
