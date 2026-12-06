@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Tasbih — compteur de dhikr hors ligne pour iPhone et PC (application web installable)",
+  "description": "Tasbih — compteur de dhikr hors ligne pour iPhone, Android et PC (application web installable)",
   "license": "MIT",
   "engines": {
     "node": ">=22.12.0"

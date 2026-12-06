@@ -752,7 +752,7 @@ export class TasbihApp {
 
   /** Call straight from the tap (no `await` before). Only the link is shared, never any counter. */
   shareApp(): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {
-    return shareLink({ title: 'Tasbih', text: frenchSpacing('Tasbih : compteur de dhikr pour iPhone et PC, hors ligne et sans compte.'), url: this.shareUrl() });
+    return shareLink({ title: 'Tasbih', text: frenchSpacing('Tasbih : compteur de dhikr pour iPhone, Android et PC, hors ligne et sans compte.'), url: this.shareUrl() });
   }
 
   /** Call straight from the tap (no `await` before): see `copyLater`. */

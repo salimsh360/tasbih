@@ -1,6 +1,6 @@
-# Tasbih: compteur de dhikr pour iPhone et PC
+# Tasbih : compteur de dhikr pour iPhone, Android et PC
 
-Tasbih est une application web installable (PWA). Elle marche hors ligne, sur l'iPhone comme sur le PC, et elle est faite pour tenir sur de grands objectifs comme **70 000 tasbih et au-delà**.
+Tasbih est une application web installable (PWA). Elle marche hors ligne, sur iPhone, Android et PC, et elle est faite pour tenir sur de grands objectifs comme **70 000 tasbih et au-delà**.
 
 - **Compter sans regarder.** Tout l'écran sous la barre du haut est une zone de comptage. Un tasbih compte dès que le doigt touche l'écran, sans attendre qu'il se relève. Un rebond du doigt ne compte pas deux fois (réglable).
 - **Le chapelet à l'écran.** 33 perles, l'imam et le pompon. Un tour se termine à 33 (ou 99, 100…), avec un signal discret.
@@ -10,7 +10,7 @@ Tasbih est une application web installable (PWA). Elle marche hors ligne, sur l'
   - Chaque tasbih est enregistré tout de suite, avec une copie de secours.
   - Le bouton annuler retire le dernier tasbih.
   - Le total et l'historique restent même après une remise à zéro.
-- **Le même total sur l'iPhone et le PC.** La synchronisation passe par un gist secret de ton compte GitHub, par ton compte Claude (version claude.ai), ou par un simple code à copier-coller. Elle n'ajoute jamais deux fois les mêmes tasbih.
+- **Le même total sur tous tes appareils (iPhone, Android, PC).** La synchronisation passe par un gist secret de ton compte GitHub, par ton compte Claude (version claude.ai), ou par un simple code à copier-coller. Elle n'ajoute jamais deux fois les mêmes tasbih.
 - **Un assistant de plan.** Il calcule tout sur l'appareil, sans IA externe et sans réseau :
   - la part du jour pour finir à la date choisie, et le temps que cela prend à ton rythme réel ;
   - la date de fin prévue avec ta moyenne récente ;
@@ -88,13 +88,13 @@ Tes compteurs sont enregistrés à chaque tasbih : une mise à jour n'en perd au
 
 ### Partager l'app
 
-Envoie simplement le lien **https://salimsh360.github.io/tasbih/**. Dans l'app, **Réglages › Partager › Partager Tasbih** ouvre la feuille de partage de l'iPhone (Messages, WhatsApp, AirDrop…) ; sur PC, le lien est copié.
+Envoie simplement le lien **https://salimsh360.github.io/tasbih/**. Dans l'app, **Réglages › Partager › Partager Tasbih** ouvre la feuille de partage du téléphone, sur iPhone comme sur Android (Messages, WhatsApp…) ; sur PC, le lien est copié.
 
 Chacun a ses propres compteurs, sur son propre appareil : seul le lien est partagé, jamais tes tasbih.
 
 ### Version claude.ai (sans installation)
 
-La même app existe en **page claude.ai**, un seul fichier construit par `npm run build`. Ouvre cette page avec le même compte Claude sur l'iPhone (app Claude) et sur le PC. Les comptes s'y synchronisent tout seuls.
+La même app existe en **page claude.ai**, un seul fichier construit par `npm run build`. Ouvre cette page avec le même compte Claude sur ton téléphone (app Claude ou navigateur) et sur le PC. Les comptes s'y synchronisent tout seuls.
 
 Elle a besoin d'internet. Pour compter hors ligne, utilise la version installée.
 
@@ -104,9 +104,9 @@ Ce qu'il faut savoir sur cette version :
 - Chaque visite où tu comptes laisse un petit document dans ton compte. L'app range seule les anciens documents (plus de 24 h et déjà repris), mais l'historique grossit un peu à chaque visite. Elle te prévient au-delà de 180 Ko.
 - Pour un usage quotidien sur des mois, préfère la version installée. Tu y passes tes compteurs avec **Sauvegarde › Copier mon code**, puis « Fusionner ce code » sur la version installée.
 
-## Synchroniser l'iPhone et le PC
+## Synchroniser tes appareils
 
-Au choix, dans **Réglages › Synchroniser iPhone et PC** :
+Au choix, dans **Réglages › Synchroniser mes appareils** :
 
 1. **GitHub (recommandé avec la version installée)**
    - Crée un jeton GitHub « classic » avec **uniquement** la case `gist` cochée. Le lien est dans l'app.

@@ -1,6 +1,6 @@
 # CI de Tasbih : la vérification complète (scripts/verify.mjs) à chaque envoi.
 # Types, tests unitaires, construction du site et de la version claude.ai, tests de bout en bout
-# sur iPhone et PC (Chromium), et sur iPhone avec WebKit, le moteur de Safari (TASBIH_WEBKIT=1),
+# sur iPhone, Android et PC (Chromium), et sur iPhone avec WebKit, le moteur de Safari (TASBIH_WEBKIT=1),
 # qui n'est pas disponible dans l'environnement de dev.
 # Sur main, c'est pages.yml qui l'appelle, puis publie le site seulement si elle passe.
 name: CI

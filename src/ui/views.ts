@@ -843,7 +843,7 @@ export function openSettings(app: TasbihApp): void {
           h(
             'div',
             { class: 'nav-list' },
-            navRow('cloud', 'Synchroniser iPhone et PC', syncSummary(app), () => openSync(app, true), 'open-sync'),
+            navRow('cloud', 'Synchroniser mes appareils', syncSummary(app), () => openSync(app, true), 'open-sync'),
             navRow('download', 'Sauvegarde', storageSummary(app), () => openBackup(app, true), 'open-backup'),
             app.target === 'pwa' && !app.isInstalled()
               ? app.canInstallNow()
@@ -1027,7 +1027,7 @@ export function openSync(app: TasbihApp, push: boolean): void {
         const st = app.syncStatus;
         if (app.target === 'artifact') {
           add(body, 
-            h('p', { class: 'lead' }, 'Dans claude.ai, la synchronisation est automatique : ouvre cette même page sur ton iPhone (app Claude) et sur ton PC, avec le même compte.'),
+            h('p', { class: 'lead' }, 'Dans claude.ai, la synchronisation est automatique : ouvre cette même page sur ton téléphone (app Claude ou navigateur) et sur ton PC, avec le même compte.'),
             h('p', { class: 'notice', dataset: { phase: st.phase } }, st.message || 'En attente…'),
             h('p', { class: 'small muted' }, 'Chaque appareil écrit son propre document privé : personne d’autre ne peut le lire, et deux appareils ne peuvent pas s’écraser.'),
           );
@@ -1063,7 +1063,7 @@ export function openSync(app: TasbihApp, push: boolean): void {
           onInput: (e: Event) => (tokenValue = (e.target as HTMLInputElement).value),
         });
         add(body, 
-          h('p', { class: 'lead' }, 'Pour avoir le même total sur ton iPhone et ton PC, l’app range tes compteurs dans un gist secret de ton compte GitHub : un fichier par appareil, fusionnés sans perte.'),
+          h('p', { class: 'lead' }, 'Pour avoir le même total sur tous tes appareils (iPhone, Android, PC), l’app range tes compteurs dans un gist secret de ton compte GitHub : un fichier par appareil, fusionnés sans perte.'),
           h(
             'ol',
             { class: 'steps' },

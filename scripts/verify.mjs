@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The definition of "done": types, unit tests, build (site + artifact) and
- * end-to-end tests on an emulated iPhone and a PC.
+ * end-to-end tests on an emulated iPhone, Android phone and PC.
  *   node scripts/verify.mjs          everything
  *   node scripts/verify.mjs --fast   types + unit tests only
  */
@@ -20,7 +20,7 @@ const steps = [
     : [
         ['Construction (site + artefact)', npx, ['vite', 'build']],
         ['Version artefact', process.execPath, ['scripts/build-artifact.mjs']],
-        ['Tests de bout en bout (Playwright : iPhone émulé + PC)', npx, ['playwright', 'test', '--trace', 'off']],
+        ['Tests de bout en bout (Playwright : iPhone, Android et PC)', npx, ['playwright', 'test', '--trace', 'off']],
       ]),
 ];
 
