@@ -1,0 +1,59 @@
+# CI de Tasbih : la vérification complète (scripts/verify.mjs) à chaque envoi.
+# Types, tests unitaires, construction du site et de la version claude.ai, tests de bout en bout
+# sur iPhone et PC (Chromium), et sur iPhone avec WebKit, le moteur de Safari (TASBIH_WEBKIT=1),
+# qui n'est pas disponible dans l'environnement de dev.
+# Sur main, c'est pages.yml qui l'appelle, puis publie le site seulement si elle passe.
+name: CI
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Vérification complète (Chromium + WebKit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      # Un nouvel envoi sur la même branche remplace l'exécution en cours (minutes économisées).
+      group: verify-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Node (version lue dans .nvmrc)
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+          cache: npm
+
+      - name: Dépendances
+        run: npm ci --no-audit --no-fund
+
+      - name: Navigateurs des tests (Chromium, et WebKit = moteur de Safari)
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Vérification complète
+        env:
+          TASBIH_WEBKIT: '1'
+        run: node scripts/verify.mjs
+
+      - name: Rapport des tests de bout en bout (en cas d'échec)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapport-playwright
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
