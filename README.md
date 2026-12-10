@@ -27,9 +27,11 @@ Pensé pour les grands objectifs, comme 70 000 tasbih et au-delà. Sans compte, 
 - [Fonctionnalités](#fonctionnalités)
 - [Installation](#installation)
 - [Questions fréquentes](#questions-fréquentes)
+- [Vie privée](#vie-privée)
 - [Limites connues](#limites-connues)
 - [Développement](#développement)
 - [Feuille de route](#feuille-de-route)
+- [Contribuer](#contribuer)
 - [Licence](#licence)
 
 ## Points forts
@@ -58,7 +60,7 @@ Dans **Mes dhikr › Séries**, l'app enchaîne les dhikr toute seule :
 | Après la prière | 33 Subḥāna-llāh, 33 Al-ḥamdu li-llāh, 33 Allāhu akbar, puis 1 « Lā ilāha illā-llāhu waḥdahu… » (100) |
 | Avant de dormir | 33 Subḥāna-llāh, 33 Al-ḥamdu li-llāh, 34 Allāhu akbar (100) |
 
-- Le passage au dhikr suivant se sent sans regarder : vibration et son plus marqués.
+- Au passage au dhikr suivant, le dhikr affiché change et un point avance sous ses mots. Sur Android, une vibration plus marquée le fait sentir sans regarder ; partout, un carillon le fait entendre si « Son des perles » est activé (sur iPhone, hors mode silencieux).
 - Chaque tasbih compte dans le total de son propre dhikr.
 - Annuler au début d'une étape revient à la précédente ; ↺ recommence la série ; choisir un autre dhikr l'arrête.
 
@@ -145,12 +147,19 @@ Oui : le même code se construit aussi en une seule page pour claude.ai (`npm ru
 **Comment partager l'app ?**
 Envoie le lien https://salimsh360.github.io/tasbih/, ou utilise **Réglages › Partager** (feuille de partage du téléphone, ou lien copié sur PC). Seul le lien est partagé, jamais tes compteurs.
 
+## Vie privée
+
+- **Aucun compte, aucune publicité, aucune mesure d'audience.** L'app ne connaît que tes compteurs : ni nom, ni adresse e-mail, ni position.
+- **Tes données restent sur ton appareil.** Rien ne part ailleurs tant que tu n'actives pas une synchronisation.
+- **La synchronisation passe par ton propre compte** (gist GitHub secret ou compte Claude), jamais par un serveur de Tasbih : il n'y en a pas.
+- **Aucune ressource externe** : ni police, ni script, ni image venant d'un autre site. Seul GitHub est contacté, et seulement si tu actives sa synchronisation.
+
 ## Limites connues
 
 - **Vibration sur iPhone** : Safari n'a pas d'API de vibration. L'app utilise un retour haptique d'iOS qui marche selon les versions (rapports publics : iOS 17.4 à 26.4). S'il manque, le son et l'écran restent.
 - **Écran allumé sur iPhone** : il faut iOS 18.4 ou plus récent, avec l'app installée sur l'écran d'accueil.
 - **Tests** : les tests tournent sur des appareils émulés (Chromium, et WebKit en CI), pas sur un vrai iPhone.
-- **Version claude.ai** : elle ne garde rien sur l'appareil et a besoin d'internet. Pour un usage quotidien, préfère la version installée.
+- **Version claude.ai** : elle ne garde rien sur l'appareil et a besoin d'internet. Chaque visite où tu comptes laisse un petit document dans ton compte ; l'app range seule les anciens, mais l'historique grossit un peu à chaque visite (elle prévient au-delà de 180 Ko). Pour un usage quotidien, préfère la version installée.
 
 ## Développement
 
@@ -172,6 +181,10 @@ L'app est publiée sur GitHub Pages à chaque envoi sur `main`, après la vérif
 - [x] Séries « Après la prière » et « Avant de dormir »
 - [ ] Rappel quotidien par le calendrier du téléphone (à l'essai)
 - Pas prévu pour l'instant : le dhikr à plusieurs et la montre ou les widgets. Ils demanderaient un serveur ou une app native.
+
+## Contribuer
+
+Les idées, les signalements de problème et les propositions de changement sont les bienvenus : ouvre une *issue* pour en parler. Le guide [CONTRIBUTING.md](CONTRIBUTING.md) explique comment lancer le projet, les règles du code et la façon de proposer un changement.
 
 ## Licence
 

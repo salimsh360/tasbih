@@ -5,7 +5,7 @@
  */
 import { dayKeyOf, hourOf, type DayKey } from './core/dates';
 import { fmtDuration, fmtInt, fmtPace, fmtPercent, frenchSpacing, toArabicDigits } from './core/format';
-import { ensureDefaults, sameDhikr } from './core/defaults';
+import { ensureDefaults, ensurePresetDhikr } from './core/defaults';
 import { isSafeId } from './core/ids';
 import { buildInsights, type Insight } from './core/insights';
 import {
@@ -83,6 +83,8 @@ export interface ImportResult {
 const BACKUP_EVERY_MS = 10 * 60_000;
 const SESSION_GAP_MS = 2 * 60_000;
 /** claude.ai version: how long the welcome waits for the account's data before showing. */
+/** Where the dhikr a series adds go in « Mes dhikr »: after the defaults. */
+const SERIES_ORDER = 1100;
 const ACCOUNT_WAIT_MS = 10_000;
 
 export class TasbihApp {
@@ -525,7 +527,8 @@ export class TasbihApp {
       // Felt without looking: the next dhikr starts.
       this.haptics.milestone();
       this.sounds.chime();
-    } else if ((roundDone || thousand) && this.settings.milestones) {
+    } else if ((roundDone || thousand) && this.settings.milestones && !run) {
+      // (During a series, a stronger signal means « next dhikr » only.)
       this.haptics.milestone();
       this.sounds.chime();
     } else {
@@ -545,7 +548,9 @@ export class TasbihApp {
     }
     if (goalReached) {
       confetti(this.ui.appEl);
-      setTimeout(() => openCelebration(this), 450);
+      // Taken now: a series may show its next dhikr before the sheet opens.
+      const reached = this.progressModel();
+      setTimeout(() => openCelebration(this, reached), 450);
     }
     if (step?.kind === 'next') {
       const next = step.run.ids[step.run.step]!;
@@ -703,17 +708,14 @@ export class TasbihApp {
     if (!sd) return;
     const back = this.series ? this.series.back : (this.active?.id ?? null);
     const ids: string[] = [];
-    let added = false;
-    for (const st of sd.steps) {
+    const known = new Set(Object.keys(this.ledger.dhikrs));
+    for (const [i, st] of sd.steps.entries()) {
       const preset = PRESETS.find((p) => p.key === st.preset);
       if (!preset) return;
-      const existing = liveDhikrs(this.ledger).find((d) => sameDhikr(d, preset));
-      if (existing) ids.push(existing.id);
-      else {
-        ids.push(this.newDef({ ar: preset.ar, tr: preset.tr, fr: preset.fr, cycle: preset.cycle, goal: 0 }, preset.key).id);
-        added = true;
-      }
+      // A deleted model comes back as a new dhikr (its own id stays deleted).
+      ids.push(ensurePresetDhikr(this.ledger, preset, SERIES_ORDER + i) ?? this.newDef({ ar: preset.ar, tr: preset.tr, fr: preset.fr, cycle: preset.cycle, goal: 0 }, null).id);
     }
+    const added = Object.keys(this.ledger.dhikrs).some((id) => !known.has(id));
     for (const id of ids) delete this.seance[id];
     this.store.saveSeance(this.seance);
     this.lastFinished = null;
@@ -721,7 +723,15 @@ export class TasbihApp {
     if (added) this.changed();
     this.countMotion = 'down';
     this.goTo(ids[0]!);
-    this.toast(`Série commencée : ${sd.name}.`);
+    // Without vibration (iPhone, PC) and without sound, the next dhikr can only be seen: say so once.
+    const advise = this.haptics.mode !== 'vibrate' && !this.settings.sound && this.store.readJSON(KEYS.seriesHint) !== true;
+    if (advise) {
+      this.store.writeJSON(KEYS.seriesHint, true);
+      const silent = this.haptics.mode === 'ios-switch' ? ' (sur iPhone, hors mode silencieux)' : '';
+      this.toast(`Série commencée : ${sd.name}. Active « Son des perles » dans Réglages pour entendre le passage au dhikr suivant${silent}.`, 7000);
+    } else {
+      this.toast(`Série commencée : ${sd.name}.`);
+    }
   }
 
   stopSeries(): void {

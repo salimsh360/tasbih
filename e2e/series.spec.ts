@@ -171,3 +171,33 @@ test('un dhikr supprimé de la liste est recréé par la série', async ({ page 
   await count(page, info, 1);
   expect((await totals(page))['Allāhu akbar']).toBe(1);
 });
+
+test('objectif atteint au passage à l’étape suivante : la fête est pour le bon dhikr', async ({ page }, info) => {
+  const ledger = seededLedger(MAIN);
+  (ledger.dhikrs as Record<string, unknown>).subhanallah = {
+    id: 'subhanallah', ar: 'سُبْحَانَ اللَّهِ', tr: 'Subḥāna-llāh', fr: 'Gloire à Allah', cycle: 33, goal: 33, deadline: null, daily: 0,
+    order: 1, epoch: 'debut', past: [], deleted: false, ts: 1_700_000_000_000, by: 'autreappareil',
+  };
+  await open(page, ledger);
+  await start(page, 'apres-priere');
+  await count(page, info, 33);
+  const sheet = page.locator('dialog.sheet');
+  await expect(sheet.locator('.sheet-title')).toHaveText('Objectif atteint');
+  await expect(sheet.locator('.celebrate-num')).toHaveText('33');
+  await sheet.getByRole('button', { name: 'Nouvel objectif' }).click();
+  await expect(page.locator('#f-tr')).toHaveValue('Subḥāna-llāh');
+});
+
+test('iPhone sans son : un conseil, une seule fois, pour entendre le passage au dhikr suivant', async ({ page }, info) => {
+  await open(page);
+  await start(page, 'apres-priere');
+  const hint = page.locator('.toast', { hasText: 'Son des perles' });
+  if (isPhone(info)) await expect(hint).toBeVisible();
+  else await expect(page.locator('.toast')).not.toContainText('Son des perles');
+  await page.locator('#dhikr-btn').click();
+  await page.locator('#series-stop').click();
+  await page.locator('dialog.sheet .sheet-close, dialog.sheet [aria-label="Fermer"]').first().click();
+  await start(page, 'avant-dormir');
+  await expect(page.locator('.toast')).toContainText('Série commencée');
+  await expect(page.locator('.toast')).not.toContainText('Son des perles');
+});

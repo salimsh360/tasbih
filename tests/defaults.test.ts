@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KEYS, ensureDefaults } from '../src/core/defaults';
+import { DEFAULT_KEYS, ensureDefaults, ensurePresetDhikr } from '../src/core/defaults';
+import { PRESETS } from '../src/core/presets';
 import { createDhikr, deleteDhikr, emptyLedger, liveDhikrs, mergeLedgers, recordTap, totalOf, updateDhikr } from '../src/core/ledger';
 
 const T0 = Date.UTC(2026, 11, 4, 9, 0, 0);
@@ -49,5 +50,32 @@ describe('dhikr présents d’office : taḥmīd, takbīr, istighfār', () => {
     const l = withMain();
     createDhikr(l, 'iphone', { ar: 'أَسْتَغْفِرُ اللَّهَ', tr: 'Astaghfirullah' }, T0, 'perso1', 'e1');
     expect(ensureDefaults(l)).toEqual(['alhamdulillah', 'allahuakbar']);
+  });
+});
+
+describe('dhikr ajoutés par une série', () => {
+  const preset = (key: string) => PRESETS.find((p) => p.key === key)!;
+
+  it('n’écrasent jamais le même dhikr défini sur un autre appareil (objectif gardé)', () => {
+    const pc = emptyLedger();
+    createDhikr(pc, 'pc', { ar: 'سُبْحَانَ اللَّهِ', tr: 'Subḥāna-llāh', cycle: 33, goal: 70_000 }, T0, 'subhanallah', 'debut');
+    const phone = emptyLedger();
+    expect(ensurePresetDhikr(phone, preset('subhanallah'), 1100)).toBe('subhanallah');
+    for (const merged of [mergeLedgers(phone, pc), mergeLedgers(pc, phone)]) {
+      expect(merged.dhikrs.subhanallah!.goal).toBe(70_000);
+    }
+  });
+
+  it('reprennent le dhikr déjà là, même sous un autre identifiant', () => {
+    const l = withMain();
+    expect(ensurePresetDhikr(l, preset('subhanallah'), 1100)).toBe('main1');
+    expect(liveDhikrs(l)).toHaveLength(1);
+  });
+
+  it('laissent l’appelant en créer un nouveau si le modèle a été supprimé', () => {
+    const l = withMain();
+    ensureDefaults(l);
+    deleteDhikr(l, 'iphone', 'allahuakbar', T0 + 1000);
+    expect(ensurePresetDhikr(l, preset('allahuakbar'), 1100)).toBeNull();
   });
 });

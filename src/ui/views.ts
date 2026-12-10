@@ -780,8 +780,9 @@ function compactNumber(v: number): string {
 // Celebration
 // ---------------------------------------------------------------------------
 
-export function openCelebration(app: TasbihApp): void {
-  const m = app.progressModel();
+/** `model`: the dhikr that reached its goal (taken at that tasbih: a series may have moved on). */
+export function openCelebration(app: TasbihApp, model: ProgressModel | null = app.progressModel()): void {
+  const m = model;
   if (!m) return;
   app.sheet.open({
     key: 'celebration',

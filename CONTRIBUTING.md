@@ -30,7 +30,7 @@ npm start          # développement : http://localhost:5173
 
 - **Langues** : code et identifiants en anglais ; textes de l'interface, documentation et messages de commit en français, avec un vocabulaire simple.
 - **Logique métier** dans `src/core/`, en fonctions pures et testées. La date du jour est toujours passée en paramètre, jamais lue dans la fonction.
-- **Aucune requête vers un autre domaine** : pas de police, de script, de bibliothèque ni de mesure d'audience externes. C'est une promesse faite aux utilisateurs. La seule exception est l'API GitHub, quand l'utilisateur active la synchronisation.
+- **Aucune requête vers un autre domaine** : pas de police, de script, de bibliothèque ni de mesure d'audience externes. C'est une promesse faite aux utilisateurs. La seule exception est GitHub (`api.github.com` et `gist.githubusercontent.com`), quand l'utilisateur active la synchronisation.
 - **Sécurité** : la CSP stricte et les Trusted Types doivent rester actifs. Aucun script ni style en ligne.
 - **Pas de nouvelle dépendance** d'exécution : l'app n'en a aucune, et c'est voulu.
 - **Animations** : seulement `transform` et `opacity`, et toutes coupées quand l'appareil demande moins d'animations.

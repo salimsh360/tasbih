@@ -60,7 +60,7 @@ Trois moyens, au choix, dans **Réglages › Synchroniser mes appareils** et **S
    - Limite d'appels de GitHub : l'app attend le temps indiqué. En cas d'erreur, l'attente double à chaque échec (30 s, 1 min, 2 min… jusqu'à 15 min). Les tasbih restent sur l'appareil en attendant.
    - Jeton refusé (expiré ou révoqué) : l'app arrête d'essayer et le dit.
    - Deux appareils connectés pour la première fois au même moment peuvent créer deux gists : ils se retrouvent seuls dans le plus ancien, sans perte.
-2. **Compte Claude** (version claude.ai) : automatique. Chaque appareil écrit son propre document privé.
+2. **Compte Claude** (version claude.ai) : automatique. claude.ai ne garde rien sur l'appareil : chaque visite où l'on compte écrit son propre document privé. Une visite range ensuite les documents des visites de plus de 24 h dont elle a déjà repris le contenu ; l'app prévient au-delà de 180 Ko.
 3. **Code de transfert ou fichier de sauvegarde** : sans compte. Un même code peut être fusionné plusieurs fois sans rien compter en double.
 
 ## Hors ligne et mises à jour
@@ -72,5 +72,5 @@ Trois moyens, au choix, dans **Réglages › Synchroniser mes appareils** et **S
 ## Sécurité et vie privée
 
 - **CSP stricte** et **Trusted Types** : aucun script ni style en ligne.
-- **Aucune requête vers un autre domaine** que l'API GitHub, et seulement quand la synchronisation GitHub est activée. Ni police, ni script, ni mesure d'audience externes.
+- **Aucune requête vers un autre domaine** que GitHub (`api.github.com`, et `gist.githubusercontent.com` pour lire un gist volumineux), et seulement quand la synchronisation GitHub est activée. Ni police, ni script, ni mesure d'audience externes.
 - **Aucune donnée personnelle** : l'app ne connaît que des compteurs. Un gist secret n'apparaît nulle part publiquement, mais il reste lisible par quelqu'un qui connaîtrait son adresse.

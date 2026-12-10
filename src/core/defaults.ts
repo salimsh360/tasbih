@@ -7,7 +7,7 @@
  * - a default the user deleted is never added again (its deleted definition stays).
  */
 import { FIRST_EPOCH, liveDhikrs, type DhikrDef, type Ledger } from './ledger';
-import { PRESETS } from './presets';
+import { PRESETS, type Preset } from './presets';
 
 export const DEFAULT_KEYS = ['alhamdulillah', 'allahuakbar', 'istighfar'] as const;
 const DEFAULT_ORDER = 1000;
@@ -30,25 +30,42 @@ export function ensureDefaults(ledger: Ledger): string[] {
     if (!p) return;
     // The user already has this dhikr under another id (written by hand, or older version).
     if (live.some((d) => sameDhikr(d, p))) return;
-    const def: DhikrDef = {
-      id: key,
-      ar: p.ar,
-      tr: p.tr,
-      fr: p.fr,
-      cycle: p.cycle,
-      goal: 0,
-      deadline: null,
-      daily: 0,
-      order: DEFAULT_ORDER + i,
-      epoch: FIRST_EPOCH,
-      since: 0,
-      past: [],
-      deleted: false,
-      ts: 1,
-      by: DEFAULT_AUTHOR,
-    };
-    ledger.dhikrs[key] = def;
+    ledger.dhikrs[key] = implicitDef(p, DEFAULT_ORDER + i);
     added.push(key);
   });
   return added;
+}
+
+/**
+ * The dhikr of a model that a series needs: the one already there (same text, any id), or
+ * else added like the defaults (the model's id, the lowest clock): the same dhikr defined on
+ * another device, with its goal, always wins over it. Returns null when the model's id belongs
+ * to a dhikr the user deleted: the caller then creates a new one, explicitly.
+ */
+export function ensurePresetDhikr(ledger: Ledger, preset: Preset, order: number): string | null {
+  const existing = liveDhikrs(ledger).find((d) => sameDhikr(d, preset));
+  if (existing) return existing.id;
+  if (Object.prototype.hasOwnProperty.call(ledger.dhikrs, preset.key)) return null;
+  ledger.dhikrs[preset.key] = implicitDef(preset, order);
+  return preset.key;
+}
+
+function implicitDef(p: Preset, order: number): DhikrDef {
+  return {
+    id: p.key,
+    ar: p.ar,
+    tr: p.tr,
+    fr: p.fr,
+    cycle: p.cycle,
+    goal: 0,
+    deadline: null,
+    daily: 0,
+    order,
+    epoch: FIRST_EPOCH,
+    since: 0,
+    past: [],
+    deleted: false,
+    ts: 1,
+    by: DEFAULT_AUTHOR,
+  };
 }

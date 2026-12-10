@@ -141,3 +141,29 @@ test.describe('petit téléphone Android (360 px)', () => {
     expect(fit).toEqual({ page: true, name: true, dock: true });
   });
 });
+
+test('série avant de dormir : vibration marquée à chaque étape, simple au 33ᵉ des 34 Allāhu akbar', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Recorded;
+    w.vibes = [];
+    navigator.vibrate = ((pattern: VibratePattern) => {
+      w.vibes.push(pattern);
+      return true;
+    }) as Navigator['vibrate'];
+  });
+  await seed(page, seededLedger({ adj: 100 }), { guardMs: 0 });
+  await page.goto('/');
+  await ready(page);
+  await page.locator('#dhikr-btn').click();
+  await page.locator('#series-avant-dormir').click();
+  await expect(page.locator('dialog.sheet')).not.toBeVisible();
+  for (let i = 0; i < 100; i++) await page.locator('#tap').tap({ position: { x: 200, y: 560 } });
+  await expect(page.locator('.toast')).toContainText('Série terminée');
+  const vibes = await page.evaluate(() => (window as unknown as Recorded).vibes);
+  const milestone = [30, 70, 30];
+  expect(vibes).toHaveLength(100);
+  expect(vibes[32]).toEqual(milestone);
+  expect(vibes[65]).toEqual(milestone);
+  expect(vibes[98]).toBe(12);
+  expect(vibes[99]).toEqual([40, 80, 40, 80, 120]);
+});

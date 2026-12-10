@@ -73,6 +73,8 @@ export const KEYS = {
   seance: 'tasbih.v1.seance',
   /** The series in progress on this device (never synchronised). */
   series: 'tasbih.v1.series',
+  /** The « Son des perles » advice was given at the start of a series (once per device). */
+  seriesHint: 'tasbih.v1.series.hint',
   /** The last version of the app opened on this device (to say « Tasbih est à jour »). */
   version: 'tasbih.v1.version',
   /** When « Plus tard » was chosen on the install card (it then waits a week). */
