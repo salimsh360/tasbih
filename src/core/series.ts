@@ -96,8 +96,8 @@ export function runStillValid(run: SeriesRun, alive: ReadonlySet<string>): boole
   return run.ids.every((id) => alive.has(id));
 }
 
-/** « Après la prière · 2/4 ». */
+/** « 2/4 · Après la prière » (the step first: a narrow screen cuts the end of the label). */
 export function stepLabel(run: SeriesRun): string {
   const def = seriesDef(run.key);
-  return def ? `${def.name} · ${run.step + 1}/${def.steps.length}` : '';
+  return def ? `${run.step + 1}/${def.steps.length} · ${def.name}` : '';
 }

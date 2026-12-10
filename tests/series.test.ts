@@ -69,7 +69,7 @@ describe('séries', () => {
   });
 
   it('nomme l’étape en cours', () => {
-    expect(stepLabel(prayer(1))).toBe('Après la prière · 2/4');
-    expect(stepLabel(sleep(2))).toBe('Avant de dormir · 3/3');
+    expect(stepLabel(prayer(1))).toBe('2/4 · Après la prière');
+    expect(stepLabel(sleep(2))).toBe('3/3 · Avant de dormir');
   });
 });

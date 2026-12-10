@@ -145,6 +145,11 @@ a { color: var(--lit); }
 .ar.len-l { font-size: clamp(19px, 4.6vmin, 27px); line-height: 1.9; }
 .ar:lang(fr) { font-family: var(--ui); font-weight: 500; }
 .meaning { margin: 0; font-size: 14px; color: var(--muted); text-wrap: balance; }
+/* During a series: one dot per step under the dhikr's words (done, current, to come). */
+.series-steps { display: flex; justify-content: center; gap: 7px; margin-top: 10px; }
+.series-steps span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .35; transition: opacity .3s, transform .3s, background-color .3s; }
+.series-steps .is-done { background: var(--lit); opacity: .7; }
+.series-steps .is-now { background: var(--lit); opacity: 1; transform: scale(1.4); }
 
 .ring-wrap { position: relative; width: min(86vw, 47svh, 470px); aspect-ratio: 1; flex: none; z-index: 1; }
 .aura {
@@ -403,6 +408,16 @@ a { color: var(--lit); }
 .dhikr-tr { font-size: 15px; font-weight: 600; }
 .dhikr-meta { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dhikr-meta b { color: var(--ink); font-weight: 650; }
+
+/* Series (« Mes dhikr » › Séries): start one; the one in progress says its step. */
+.series-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.series-item { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 16px; padding: 10px 10px 10px 14px; }
+.series-item.is-running { border-color: var(--lit); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lit) 16%, transparent); }
+.series-text { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.series-name { font-size: 15px; font-weight: 600; }
+.series-parts { font-size: 13px; color: var(--muted); }
+.series-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-left: auto; }
+.series-item .btn { flex: none; }
 .dhikr-item .icon-btn { align-self: center; }
 .mini-bar { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--track); overflow: hidden; }
 .mini-bar > span { display: block; height: 100%; background: var(--lit); transform-origin: left; }

@@ -7,6 +7,7 @@ import { type DhikrDef, type DhikrInput } from '../core/ledger';
 import { computePlan, daysForMinutes } from '../core/plan';
 import { CYCLE_CHOICES, GOAL_CHOICES, PRESETS, type Preset } from '../core/presets';
 import { sameDhikr } from '../core/defaults';
+import { SERIES, type SeriesDef } from '../core/series';
 import { DAY_START_CHOICES, GUARD_CHOICES, type Settings } from '../core/settings';
 import { bestHours, estimatedPace, heatmap, lastDays } from '../core/stats';
 import { GistError } from '../platform/sync';
@@ -360,9 +361,53 @@ export function openDhikrList(app: TasbihApp): void {
           ),
         );
       }
-      add(body, list, h('div', { class: 'actions' }, button('Ajouter un dhikr', () => openEditor(app, null, true), { icon: 'plus', variant: 'primary', id: 'add-dhikr' })));
+      add(
+        body,
+        section('Séries', h('div', { class: 'series-list' }, SERIES.map((sd) => seriesItem(app, sd)))),
+        section('Dhikr', list),
+        h('div', { class: 'actions' }, button('Ajouter un dhikr', () => openEditor(app, null, true), { icon: 'plus', variant: 'primary', id: 'add-dhikr' })),
+      );
     },
   });
+}
+
+/** « 33 Subḥāna-llāh · 33 Al-ḥamdu li-llāh · … » (a long formula is cut at its first comma). */
+function seriesParts(sd: SeriesDef): string {
+  return sd.steps
+    .map((st) => {
+      const tr = PRESETS.find((p) => p.key === st.preset)?.tr ?? '';
+      const cut = tr.indexOf(',');
+      return `${st.count} ${cut > 0 ? `${tr.slice(0, cut)}…` : tr}`;
+    })
+    .join(' · ');
+}
+
+/** A series in « Mes dhikr »: start it; the one in progress says its step, restarts or stops. */
+function seriesItem(app: TasbihApp, sd: SeriesDef): HTMLElement {
+  const run = app.seriesRun();
+  const running = run?.key === sd.key ? run : null;
+  const start = () => {
+    app.startSeries(sd.key);
+    app.sheet.close();
+  };
+  return h(
+    'div',
+    { class: `series-item${running ? ' is-running' : ''}` },
+    h(
+      'div',
+      { class: 'series-text' },
+      h('span', { class: 'series-name' }, sd.name),
+      h('span', { class: 'series-parts' }, running ? `En cours · étape ${running.step + 1} sur ${sd.steps.length}` : seriesParts(sd)),
+    ),
+    running
+      ? h(
+          'div',
+          { class: 'series-actions' },
+          button('Recommencer', start, { id: `series-${sd.key}`, variant: 'ghost' }),
+          button('Arrêter', () => app.stopSeries(), { id: 'series-stop', variant: 'ghost' }),
+        )
+      : button('Commencer', start, { id: `series-${sd.key}`, variant: 'primary' }),
+  );
 }
 
 export function openEditor(app: TasbihApp, def: DhikrDef | null, push: boolean): void {

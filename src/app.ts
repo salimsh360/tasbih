@@ -5,7 +5,7 @@
  */
 import { dayKeyOf, hourOf, type DayKey } from './core/dates';
 import { fmtDuration, fmtInt, fmtPace, fmtPercent, frenchSpacing, toArabicDigits } from './core/format';
-import { ensureDefaults } from './core/defaults';
+import { ensureDefaults, sameDhikr } from './core/defaults';
 import { isSafeId } from './core/ids';
 import { buildInsights, type Insight } from './core/insights';
 import {
@@ -35,6 +35,8 @@ import {
   type TapRecord,
 } from './core/ledger';
 import { computePlan, type Plan } from './core/plan';
+import { PRESETS } from './core/presets';
+import { afterCount, runStillValid, seriesDef, seriesTotal, stepBack, stepLabel, type SeriesKey, type SeriesRun } from './core/series';
 import { sanitizeSettings, type Settings } from './core/settings';
 import { bestHours, estimatedPace, measuredPace, streakOf, summarize, type Streak, type Summary } from './core/stats';
 import { connectClaudeDb, ClaudeDbSync, claudeRuntime } from './platform/claude-db';
@@ -128,6 +130,10 @@ export class TasbihApp {
    * user starts a new sitting; never synchronised, unlike the total.
    */
   private seance: Record<string, number>;
+  /** The series in progress on this device (core/series), never synchronised. */
+  private series: SeriesRun | null;
+  /** A series that has just ended: the next undo, before any other tasbih, goes back into it. */
+  private lastFinished: SeriesRun | null = null;
   /** The data this page starts from is there (claude.ai: the account's data has arrived). */
   private dataReady = false;
   /** Dhikr created by the welcome during this visit (to drop it if it duplicates one found later). */
@@ -158,6 +164,7 @@ export class TasbihApp {
     this.replicaId = store.replicaId();
     this.lastBackupAt = store.loadMeta().backupAt;
     this.seance = store.loadSeance();
+    this.series = store.loadSeries();
     this.today = dayKeyOf(this.clock(), this.settings.dayStartHour);
     const label = this.deviceName();
     if (this.ledger.replicas[this.replicaId]?.label !== label && liveDhikrs(this.ledger).length > 0) {
@@ -298,6 +305,8 @@ export class TasbihApp {
     const hapticLabel = h('label', { class: 'haptic', 'aria-hidden': 'true' }, hapticInput);
     const ar = h('p', { class: 'ar', lang: 'ar', dir: 'rtl' });
     const meaning = h('p', { class: 'meaning' });
+    // During a series: one dot per step (the words above say which dhikr it is).
+    const seriesSteps = h('div', { class: 'series-steps', 'aria-hidden': 'true', hidden: true });
     // The big number is this séance (↺ puts it back to 0); the total is in the card below.
     const countLabel = h('span', { class: 'count-label', id: 'count-label' }, 'Séance');
     const count = h('output', { class: 'count', id: 'count', 'aria-live': 'off' }, '0');
@@ -316,7 +325,7 @@ export class TasbihApp {
       'main',
       { class: 'tap', id: 'tap', role: 'button', tabIndex: 0, 'aria-label': 'Compter un tasbih', 'aria-describedby': 'count-label count goal-text' },
       ripples,
-      h('div', { class: 'dhikr' }, ar, meaning),
+      h('div', { class: 'dhikr' }, ar, meaning, seriesSteps),
       ringWrap,
       h('div', { class: 'goal' }, goalBar, goalText, todayText),
       h('div', { class: 'foot' }, sessionText, hint),
@@ -340,7 +349,7 @@ export class TasbihApp {
     const live = h('div', { class: 'sr-only', 'aria-live': 'polite' });
     const appEl = h('div', { class: 'app' }, header, tap, side, focusExit, toast, promo, live);
     this.root.replaceChildren(appEl);
-    return { appEl, header, dhikrBtn, syncDot, seanceBtn, undoBtn, focusBtn, statsBtn, settingsBtn, tap, hapticInput, ar, meaning, count, round, aura, goalBar, goalFill, goalText, todayText, hint, sessionText, ripples, focusExit, side, toast, promo, promoInstall, promoLater, live };
+    return { appEl, header, dhikrBtn, syncDot, seanceBtn, undoBtn, focusBtn, statsBtn, settingsBtn, tap, hapticInput, ar, meaning, seriesSteps, count, round, aura, goalBar, goalFill, goalText, todayText, hint, sessionText, ripples, focusExit, side, toast, promo, promoInstall, promoLater, live };
   }
 
   private bindEvents(): void {
@@ -495,6 +504,11 @@ export class TasbihApp {
 
     const t = this.total;
     const s = this.seance[def.id] ?? 0;
+    // A series moves on when its step is complete (only from the dhikr of the current step).
+    const run = this.series && this.series.ids[this.series.step] === def.id ? this.series : null;
+    const step = run ? afterCount(run, s) : null;
+    const stepChange = step !== null && step.kind !== 'stay';
+    this.lastFinished = null;
     // The ring shows the séance: a round ends on it. The 1 000 steps and the goal follow the total.
     const roundDone = def.cycle > 0 && s > 0 && s % def.cycle === 0;
     const thousand = t % 1000 === 0;
@@ -503,6 +517,14 @@ export class TasbihApp {
       this.haptics.goal();
       this.sounds.goal();
       this.ring.burst(true);
+    } else if (step?.kind === 'done') {
+      this.haptics.goal();
+      this.sounds.goal();
+      this.ring.burst();
+    } else if (step?.kind === 'next') {
+      // Felt without looking: the next dhikr starts.
+      this.haptics.milestone();
+      this.sounds.chime();
     } else if ((roundDone || thousand) && this.settings.milestones) {
       this.haptics.milestone();
       this.sounds.chime();
@@ -513,7 +535,7 @@ export class TasbihApp {
     this.awake.poke();
     this.renderCounts(true);
     this.motion(this.ui.aura, [{ opacity: 0.95, transform: 'scale(1.06)' }, { opacity: 0.5, transform: 'none' }], 700);
-    if (roundDone) {
+    if (roundDone && !stepChange) {
       this.ring.pulse();
       this.announce(`Tour terminé : ${this.num(s)}`);
     }
@@ -525,11 +547,43 @@ export class TasbihApp {
       confetti(this.ui.appEl);
       setTimeout(() => openCelebration(this), 450);
     }
+    if (step?.kind === 'next') {
+      const next = step.run.ids[step.run.step]!;
+      delete this.seance[next];
+      this.setSeries(step.run);
+      this.goTo(next);
+      const nd = this.ledger.dhikrs[next];
+      this.announce(`Étape ${step.run.step + 1} : ${nd?.tr || nd?.ar || ''}`);
+    } else if (step?.kind === 'done' && run) {
+      this.setSeries(null);
+      this.lastFinished = run;
+      const back = run.back && this.isLive(run.back) ? run.back : null;
+      if (back && back !== def.id) this.goTo(back);
+      else this.renderAll();
+      const sd = seriesDef(run.key);
+      this.toast(`Série terminée : ${this.num(sd ? seriesTotal(sd) : 0)}.`);
+      this.announce('Série terminée');
+    }
     this.changed();
     return true;
   }
 
   undo(): void {
+    if (this.lastFinished) {
+      // Right after the end of a series: the undo takes back its last tasbih.
+      const run = this.lastFinished;
+      this.lastFinished = null;
+      if (runStillValid(run, this.liveIds())) {
+        this.setSeries(run);
+        this.goTo(run.ids[run.step]!);
+      }
+    } else if (this.series && this.active && this.series.ids[this.series.step] === this.active.id) {
+      const back = stepBack(this.series, this.seance[this.active.id] ?? 0);
+      if (back) {
+        this.setSeries(back);
+        this.goTo(back.ids[back.step]!);
+      }
+    }
     const def = this.active;
     if (!def) return;
     const at = this.clock();
@@ -569,7 +623,18 @@ export class TasbihApp {
     this.seance = Object.create(null) as Record<string, number>;
     this.session = { start: 0, last: 0, count: 0 };
     this.store.saveSeance(this.seance);
+    this.lastFinished = null;
     this.countMotion = 'down';
+    if (this.series) {
+      // During a series, ↺ starts it again from its first dhikr.
+      const run = { ...this.series, step: 0 };
+      this.setSeries(run);
+      this.goTo(run.ids[0]!);
+      this.motion(this.ui.seanceBtn.querySelector('svg'), [{ transform: 'none' }, { transform: 'rotate(-360deg)' }], 620);
+      this.toast('Série recommencée.');
+      this.announce('Série recommencée');
+      return;
+    }
     this.renderCounts(false);
     // The lit beads let go back toward the imam (see BeadRing.show), the 0 rolls in, ↺ turns.
     this.motion(this.ui.seanceBtn.querySelector('svg'), [{ transform: 'none' }, { transform: 'rotate(-360deg)' }], 620);
@@ -608,11 +673,83 @@ export class TasbihApp {
     return this.clock();
   }
 
+  /** The user chooses a dhikr: a series in progress stops, unless it is its current dhikr. */
   select(id: string): void {
-    if (!this.ledger.dhikrs[id] || this.ledger.dhikrs[id]!.deleted) return;
-    const changed = this.settings.activeId !== id;
+    if (!this.isLive(id)) return;
+    this.lastFinished = null;
+    if (this.series && this.series.ids[this.series.step] !== id) {
+      this.setSeries(null);
+      this.toast('Série arrêtée.');
+    }
     this.lastTapAt = 0;
     this.lastTapStamp = Number.NEGATIVE_INFINITY;
+    this.goTo(id);
+  }
+
+  // -------------------------------------------------------------------------
+  // Series (after the prayer, before sleeping)
+  // -------------------------------------------------------------------------
+
+  seriesRun(): SeriesRun | null {
+    return this.series;
+  }
+
+  /**
+   * Starts a series from its first dhikr, every step's counter at 0. A dhikr of the series
+   * missing from « Mes dhikr » is added from its model (one already there is reused).
+   */
+  startSeries(key: SeriesKey): void {
+    const sd = seriesDef(key);
+    if (!sd) return;
+    const back = this.series ? this.series.back : (this.active?.id ?? null);
+    const ids: string[] = [];
+    let added = false;
+    for (const st of sd.steps) {
+      const preset = PRESETS.find((p) => p.key === st.preset);
+      if (!preset) return;
+      const existing = liveDhikrs(this.ledger).find((d) => sameDhikr(d, preset));
+      if (existing) ids.push(existing.id);
+      else {
+        ids.push(this.newDef({ ar: preset.ar, tr: preset.tr, fr: preset.fr, cycle: preset.cycle, goal: 0 }, preset.key).id);
+        added = true;
+      }
+    }
+    for (const id of ids) delete this.seance[id];
+    this.store.saveSeance(this.seance);
+    this.lastFinished = null;
+    this.setSeries({ key, step: 0, ids, back });
+    if (added) this.changed();
+    this.countMotion = 'down';
+    this.goTo(ids[0]!);
+    this.toast(`Série commencée : ${sd.name}.`);
+  }
+
+  stopSeries(): void {
+    if (!this.series) return;
+    this.setSeries(null);
+    this.lastFinished = null;
+    this.renderAll();
+    this.sheet.refresh();
+  }
+
+  private setSeries(run: SeriesRun | null): void {
+    this.series = run;
+    this.store.saveSeries(run);
+  }
+
+  private isLive(id: string): boolean {
+    const d = this.ledger.dhikrs[id];
+    return !!d && !d.deleted;
+  }
+
+  private liveIds(): Set<string> {
+    return new Set(liveDhikrs(this.ledger).map((d) => d.id));
+  }
+
+  /** Shows this dhikr. Unlike select(), the double-touch guard and the rhythm keep running. */
+  private goTo(id: string): void {
+    if (!this.isLive(id)) return;
+    const changed = this.settings.activeId !== id;
     this.updateSettings({ activeId: id });
     if (changed) {
       // The new dhikr comes in softly: its words, then its counter.
@@ -633,14 +770,23 @@ export class TasbihApp {
    * same dhikr chosen on two devices before they sync is then one dhikr, not two.
    */
   createDhikr(input: Partial<DhikrInput>, presetKey: string | null = null): DhikrDef {
+    const def = this.newDef(input, presetKey);
+    // The new dhikr is the one shown: a series in progress stops.
+    if (this.series) this.setSeries(null);
+    this.lastFinished = null;
+    this.settings.activeId = def.id;
+    this.store.saveSettings(this.settings);
+    this.afterEdit();
+    return def;
+  }
+
+  /** Adds a dhikr (under the model's own id when it is free, the same on every device). */
+  private newDef(input: Partial<DhikrInput>, presetKey: string | null): DhikrDef {
     const free = presetKey !== null && isSafeId(presetKey) && !Object.prototype.hasOwnProperty.call(this.ledger.dhikrs, presetKey);
     const def = free
       ? createDef(this.ledger, this.replicaId, input, this.clock(), presetKey, FIRST_EPOCH)
       : createDef(this.ledger, this.replicaId, input, this.clock());
     if (this.ledger.replicas[this.replicaId]?.label === '') setReplicaLabel(this.ledger, this.replicaId, this.deviceName(), this.clock());
-    this.settings.activeId = def.id;
-    this.store.saveSettings(this.settings);
-    this.afterEdit();
     return def;
   }
 
@@ -960,6 +1106,7 @@ export class TasbihApp {
 
   private recompute(): void {
     const defs = liveDhikrs(this.ledger);
+    if (this.series && !runStillValid(this.series, new Set(defs.map((d) => d.id)))) this.setSeries(null);
     const active = defs.find((d) => d.id === this.settings.activeId) ?? defs[0] ?? null;
     if (active && active.id !== this.settings.activeId) {
       this.settings.activeId = active.id;
@@ -994,8 +1141,11 @@ export class TasbihApp {
     const def = this.active;
     const ui = this.ui;
     ui.appEl.dataset.empty = def ? 'false' : 'true';
+    const run = def && this.series && this.series.ids[this.series.step] === def.id ? this.series : null;
+    ui.seriesSteps.hidden = !run;
+    if (run) ui.seriesSteps.replaceChildren(...run.ids.map((_, i) => h('span', { class: i < run.step ? 'is-done' : i === run.step ? 'is-now' : '' })));
     if (def) {
-      const title = def.tr || def.ar || 'Dhikr';
+      const title = run ? stepLabel(run) : def.tr || def.ar || 'Dhikr';
       ui.dhikrBtn.replaceChildren(h('span', { class: 'pill-text' }, title), icon('chevron', 18));
       const len = (def.ar || def.tr).length;
       ui.ar.className = `ar ${len <= 22 ? 'len-s' : len <= 48 ? 'len-m' : 'len-l'}`;
@@ -1233,6 +1383,6 @@ export class TasbihApp {
 
   /** For tests and debugging in the console. */
   debugState() {
-    return { total: this.total, todayDone: this.todayDone, active: this.active?.id ?? null, plan: this.plan, sync: this.syncStatus, replicaId: this.replicaId, seance: this.active ? this.seanceOf(this.active.id) : 0 };
+    return { total: this.total, todayDone: this.todayDone, active: this.active?.id ?? null, plan: this.plan, sync: this.syncStatus, replicaId: this.replicaId, seance: this.active ? this.seanceOf(this.active.id) : 0, series: this.series };
   }
 }

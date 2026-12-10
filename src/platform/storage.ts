@@ -5,6 +5,7 @@
  */
 import { dict, emptyLedger, sanitizeLedger, type Ledger } from '../core/ledger';
 import { randomId, isSafeId } from '../core/ids';
+import { parseRun, type SeriesRun } from '../core/series';
 import { sanitizeSettings, type Settings } from '../core/settings';
 
 export interface KV {
@@ -70,6 +71,8 @@ export const KEYS = {
   meta: 'tasbih.v1.meta',
   /** Session counters of this device (never synchronised). */
   seance: 'tasbih.v1.seance',
+  /** The series in progress on this device (never synchronised). */
+  series: 'tasbih.v1.series',
   /** The last version of the app opened on this device (to say « Tasbih est à jour »). */
   version: 'tasbih.v1.version',
   /** When « Plus tard » was chosen on the install card (it then waits a week). */
@@ -195,6 +198,15 @@ export class LocalStore {
 
   saveSeance(seance: Record<string, number>): void {
     this.write(KEYS.seance, JSON.stringify(seance));
+  }
+
+  loadSeries(): SeriesRun | null {
+    return parseRun(this.parse(this.read(KEYS.series)));
+  }
+
+  saveSeries(run: SeriesRun | null): void {
+    if (run) this.write(KEYS.series, JSON.stringify(run));
+    else this.remove(KEYS.series);
   }
 
   loadLedger(): { ledger: Ledger; source: LoadSource } {
