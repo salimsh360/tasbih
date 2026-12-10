@@ -38,6 +38,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
+    // A file opened directly (a calendar file…) is not the app: the network serves it as it is.
+    if (/\.[a-z0-9]+$/i.test(url.pathname) && !/\.html?$/i.test(url.pathname)) return;
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE);

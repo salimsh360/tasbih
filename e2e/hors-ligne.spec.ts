@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, isPhone, isWebKit, seed, seededLedger, test, totalLine } from './helpers';
 
 test('sans réseau : l’app s’ouvre quand même (service worker) et garde les comptes', async ({ page, context }) => {
@@ -23,4 +24,22 @@ test('sans réseau : l’app s’ouvre quand même (service worker) et garde les
   // The Arabic font really comes from the cache (not a fallback).
   expect(await page.evaluate(() => document.fonts.check('32px "Amiri Tasbih"', 'سبحان'))).toBe(true);
   await context.setOffline(false);
+});
+
+test('un fichier ouvert directement (calendrier) n’est pas remplacé par l’app hors ligne', async ({ page }) => {
+  // Playwright's WebKit does not report this kind of download; the service worker is the same code.
+  test.skip(isWebKit(test.info()), 'téléchargement non signalé par WebKit dans Playwright');
+  await seed(page, seededLedger({}), { guardMs: 0 });
+  await page.goto('/');
+  await page.waitForFunction(async () => {
+    await navigator.serviceWorker.ready;
+    return navigator.serviceWorker.controller !== null;
+  });
+  const download = page.waitForEvent('download', { timeout: 5000 });
+  await page.goto('/essai-rappel.ics').catch(() => undefined);
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('essai-rappel.ics');
+  const text = readFileSync(await file.path(), 'utf8');
+  expect(text).toContain('RRULE:FREQ=DAILY');
+  expect(text).toContain('BEGIN:VALARM');
 });
