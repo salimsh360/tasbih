@@ -68,7 +68,7 @@ export function buildInsights(i: InsightInput): Insight[] {
 
   if (i.streak.current >= 2) {
     const tail = i.streak.includesToday ? '' : ' Continue aujourd’hui pour ne pas la casser.';
-    out.push({ kind: 'streak', text: `Série : ${plural(i.streak.current, 'jour', 'jours')} d’affilée.${tail}` });
+    out.push({ kind: 'streak', text: `Régularité : ${plural(i.streak.current, 'jour', 'jours')} d’affilée.${tail}` });
   }
 
   if (i.bestHours && i.bestHours.share >= 0.3) {

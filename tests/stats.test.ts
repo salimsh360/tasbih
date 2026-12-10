@@ -139,7 +139,7 @@ describe('textes', () => {
     expect(texts[0]).toBe('Il reste 69 000, soit environ 25 h 33 de dhikr à ton rythme (45/min).');
     expect(texts[1]).toContain('1 000 aujourd’hui');
     expect(texts.some((t) => t.startsWith('Avec ta moyenne récente (1 000 par jour)'))).toBe(true);
-    expect(texts.some((t) => t.startsWith('Série : 3 jours'))).toBe(true);
+    expect(texts.some((t) => t.startsWith('Régularité : 3 jours'))).toBe(true);
     expect(texts.some((t) => t.includes('5 h – 8 h'))).toBe(true);
   });
 });

@@ -39,20 +39,25 @@ export function ensureDefaults(ledger: Ledger): string[] {
 /**
  * The dhikr of a model that a series needs: the one already there (same text, any id), or
  * else added like the defaults (the model's id, the lowest clock): the same dhikr defined on
- * another device, with its goal, always wins over it. Returns null when the model's id belongs
- * to a dhikr the user deleted: the caller then creates a new one, explicitly.
+ * another device, with its goal, always wins over it. A model the user deleted keeps its
+ * deleted id and comes back under the next free one (« allahuakbar-2 »…): the same on every
+ * device, so two devices doing it get one dhikr, not two. Null only if none is free.
  */
 export function ensurePresetDhikr(ledger: Ledger, preset: Preset, order: number): string | null {
   const existing = liveDhikrs(ledger).find((d) => sameDhikr(d, preset));
   if (existing) return existing.id;
-  if (Object.prototype.hasOwnProperty.call(ledger.dhikrs, preset.key)) return null;
-  ledger.dhikrs[preset.key] = implicitDef(preset, order);
-  return preset.key;
+  for (let n = 1; n <= 99; n++) {
+    const id = n === 1 ? preset.key : `${preset.key}-${n}`;
+    if (Object.prototype.hasOwnProperty.call(ledger.dhikrs, id)) continue;
+    ledger.dhikrs[id] = implicitDef(preset, order, id);
+    return id;
+  }
+  return null;
 }
 
-function implicitDef(p: Preset, order: number): DhikrDef {
+function implicitDef(p: Preset, order: number, id = p.key): DhikrDef {
   return {
-    id: p.key,
+    id,
     ar: p.ar,
     tr: p.tr,
     fr: p.fr,

@@ -462,8 +462,10 @@ export class TasbihApp {
       // 1…9: the dhikr at that place in « Mes dhikr ».
       const def = this.dhikrs()[Number(k) - 1];
       if (def && def.id !== this.active?.id) {
+        const inSeries = this.series !== null;
         this.select(def.id);
-        this.toast(def.tr || def.ar);
+        const name = def.tr || def.ar;
+        this.toast(inSeries && this.series === null ? `Série arrêtée. ${name}` : name);
       }
     }
   }
@@ -578,10 +580,13 @@ export class TasbihApp {
       // Right after the end of a series: the undo takes back its last tasbih.
       const run = this.lastFinished;
       this.lastFinished = null;
-      if (runStillValid(run, this.liveIds())) {
-        this.setSeries(run);
-        this.goTo(run.ids[run.step]!);
+      const last = run.ids[run.step]!;
+      if (!this.isLive(last)) {
+        this.toast('Rien à annuler.');
+        return;
       }
+      if (runStillValid(run, this.liveIds())) this.setSeries(run);
+      this.goTo(last);
     } else if (this.series && this.active && this.series.ids[this.series.step] === this.active.id) {
       const back = stepBack(this.series, this.seance[this.active.id] ?? 0);
       if (back) {
@@ -719,6 +724,8 @@ export class TasbihApp {
     for (const id of ids) delete this.seance[id];
     this.store.saveSeance(this.seance);
     this.lastFinished = null;
+    this.lastTapAt = 0;
+    this.lastTapStamp = Number.NEGATIVE_INFINITY;
     this.setSeries({ key, step: 0, ids, back });
     if (added) this.changed();
     this.countMotion = 'down';
@@ -1116,7 +1123,17 @@ export class TasbihApp {
 
   private recompute(): void {
     const defs = liveDhikrs(this.ledger);
-    if (this.series && !runStillValid(this.series, new Set(defs.map((d) => d.id)))) this.setSeries(null);
+    const alive = new Set(defs.map((d) => d.id));
+    if (this.series && !runStillValid(this.series, alive)) {
+      const back = this.series.back;
+      this.setSeries(null);
+      if (back && alive.has(back) && !alive.has(this.settings.activeId ?? '')) {
+        this.settings.activeId = back;
+        this.store.saveSettings(this.settings);
+      }
+      this.toast('Série arrêtée : un de ses dhikr a été supprimé.');
+      this.announce('Série arrêtée');
+    }
     const active = defs.find((d) => d.id === this.settings.activeId) ?? defs[0] ?? null;
     if (active && active.id !== this.settings.activeId) {
       this.settings.activeId = active.id;
@@ -1153,7 +1170,10 @@ export class TasbihApp {
     ui.appEl.dataset.empty = def ? 'false' : 'true';
     const run = def && this.series && this.series.ids[this.series.step] === def.id ? this.series : null;
     ui.seriesSteps.hidden = !run;
-    if (run) ui.seriesSteps.replaceChildren(...run.ids.map((_, i) => h('span', { class: i < run.step ? 'is-done' : i === run.step ? 'is-now' : '' })));
+    if (run) {
+      if (ui.seriesSteps.children.length !== run.ids.length) ui.seriesSteps.replaceChildren(...run.ids.map(() => h('span')));
+      [...ui.seriesSteps.children].forEach((dot, i) => (dot.className = i < run.step ? 'is-done' : i === run.step ? 'is-now' : ''));
+    }
     if (def) {
       const title = run ? stepLabel(run) : def.tr || def.ar || 'Dhikr';
       ui.dhikrBtn.replaceChildren(h('span', { class: 'pill-text' }, title), icon('chevron', 18));

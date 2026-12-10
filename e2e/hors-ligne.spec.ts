@@ -43,3 +43,9 @@ test('un fichier ouvert directement (calendrier) n’est pas remplacé par l’a
   expect(text).toContain('RRULE:FREQ=DAILY');
   expect(text).toContain('BEGIN:VALARM');
 });
+
+test('le fichier de calendrier n’est pas gardé hors ligne pour rien (il s’ouvre par le réseau)', async ({ request }) => {
+  const sw = await (await request.get('/sw.js')).text();
+  expect(sw).toContain('index.html');
+  expect(sw).not.toContain('essai-rappel.ics');
+});

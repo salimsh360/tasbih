@@ -32,7 +32,7 @@ test('écran Progrès : assistant, 7 jours, régularité, appareils', async ({ p
   await expect(insights.first()).toContainText(/Il reste 51\s259, soit environ 16\sh\s27 de dhikr à ton rythme \(52\/min\)/);
   await expect(sheet).toContainText(/Pour finir le vendredi 22 janvier\s: 1\s026 aujourd’hui\. Encore 1\s025/);
   await expect(sheet).toContainText(/Avec ta moyenne récente \(964 par jour\), tu finirais mardi 26 janvier/);
-  await expect(sheet).toContainText('Série : 9 jours d’affilée');
+  await expect(sheet).toContainText('Régularité : 9 jours d’affilée');
   await expect(sheet).toContainText(/6\sh – 9\sh/);
   await expect(sheet.locator('.week-col')).toHaveCount(7);
   await expect(sheet.locator('.heat-cell[data-level="4"]').first()).toBeVisible();

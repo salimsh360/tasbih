@@ -68,7 +68,7 @@ Dans **Mes dhikr › Séries**, l'app enchaîne les dhikr toute seule :
 
 - Un objectif (1 000, 70 000, 100 000…), avec une date de fin, une part fixe par jour, ou à ton rythme.
 - La part du jour, ajustée si tu prends de l'avance ou du retard, et le temps qu'elle demande à ton rythme mesuré.
-- Des statistiques : les 7 derniers jours, la carte des dernières semaines, ta série de jours, ton meilleur créneau.
+- Des statistiques : les 7 derniers jours, la carte des dernières semaines, tes jours d’affilée, ton meilleur créneau.
 
 ### Confort
 

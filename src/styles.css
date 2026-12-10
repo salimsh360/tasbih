@@ -147,9 +147,9 @@ a { color: var(--lit); }
 .meaning { margin: 0; font-size: 14px; color: var(--muted); text-wrap: balance; }
 /* During a series: one dot per step under the dhikr's words (done, current, to come). */
 .series-steps { display: flex; justify-content: center; gap: 7px; margin-top: 10px; }
-.series-steps span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .35; transition: opacity .3s, transform .3s, background-color .3s; }
-.series-steps .is-done { background: var(--lit); opacity: .7; }
-.series-steps .is-now { background: var(--lit); opacity: 1; transform: scale(1.4); }
+.series-steps span { width: 6px; height: 6px; border-radius: 50%; background: var(--lit); opacity: .25; transition: opacity .3s, transform .3s; }
+.series-steps .is-done { opacity: .6; }
+.series-steps .is-now { opacity: 1; transform: scale(1.4); }
 
 .ring-wrap { position: relative; width: min(86vw, 47svh, 470px); aspect-ratio: 1; flex: none; z-index: 1; }
 .aura {

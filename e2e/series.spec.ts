@@ -36,8 +36,8 @@ async function series(page: Page): Promise<unknown> {
 const pill = (page: Page) => page.locator('#dhikr-btn');
 const words = (page: Page) => page.locator('#tap .ar');
 
-async function open(page: Page, ledger: unknown = seededLedger(MAIN)): Promise<void> {
-  await seed(page, ledger, FAST);
+async function open(page: Page, ledger: unknown = seededLedger(MAIN), settings: Record<string, unknown> = FAST): Promise<void> {
+  await seed(page, ledger, settings);
   await page.goto('/');
   await ready(page);
 }
@@ -200,4 +200,128 @@ test('iPhone sans son : un conseil, une seule fois, pour entendre le passage au 
   await start(page, 'avant-dormir');
   await expect(page.locator('.toast')).toContainText('Série commencée');
   await expect(page.locator('.toast')).not.toContainText('Son des perles');
+});
+
+type App = {
+  tap(stamp: number): boolean;
+  startSeries(key: string): void;
+  replicaId: string;
+  ledger: { replicas: Record<string, { counters: Record<string, { days: Record<string, number[]> }> }> };
+};
+
+/** Deletes a dhikr the way the user does: « Mes dhikr » › Modifier › Supprimer ce dhikr. */
+async function deleteDhikr(page: Page, tr: string): Promise<void> {
+  await page.locator('#dhikr-btn').click();
+  await page.getByRole('button', { name: `Modifier ${tr}` }).click();
+  await page.locator('#delete-btn').click();
+  await page.locator('#confirm-btn').click();
+  await expect(page.locator('dialog.sheet')).not.toBeVisible();
+}
+
+test('« Arrêter » dans Mes dhikr arrête la série, sur le dhikr en cours', async ({ page }, info) => {
+  await open(page);
+  await start(page, 'apres-priere');
+  await count(page, info, 3);
+  await page.locator('#dhikr-btn').click();
+  await page.locator('#series-stop').click();
+  expect(await series(page)).toBeNull();
+  await expect(page.locator('dialog.sheet .series-item.is-running')).toHaveCount(0);
+  await page.locator('dialog.sheet [aria-label="Fermer"]').first().click();
+  await expect(pill(page)).toContainText('Subḥāna-llāh');
+  await expect(page.locator('#tap .series-steps')).toBeHidden();
+});
+
+test('« Recommencer » dans Mes dhikr reprend la série à sa première étape', async ({ page }, info) => {
+  await open(page);
+  await start(page, 'apres-priere');
+  await count(page, info, 40);
+  await page.locator('#dhikr-btn').click();
+  await page.getByRole('button', { name: 'Recommencer la série Après la prière' }).click();
+  await expect(page.locator('dialog.sheet')).not.toBeVisible();
+  await expect(pill(page)).toContainText('1/4 · Après la prière');
+  await expect(page.locator('#count')).toHaveText('0');
+});
+
+test('chaque bouton de série porte le nom de sa série (lecteur d’écran)', async ({ page }) => {
+  await open(page);
+  await page.locator('#dhikr-btn').click();
+  await expect(page.getByRole('button', { name: 'Commencer la série Après la prière' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Commencer la série Avant de dormir' })).toBeVisible();
+});
+
+test('PC : choisir un dhikr au clavier pendant une série dit que la série s’arrête', async ({ page }, info) => {
+  test.skip(isPhone(info), 'touches 1…9 : sur PC');
+  await open(page);
+  await start(page, 'apres-priere');
+  await count(page, info, 3);
+  await page.keyboard.press('4');
+  await expect(page.locator('.toast')).toContainText('Série arrêtée');
+  await expect(page.locator('.toast')).toContainText('Astaghfiru-llāh');
+  await expect(pill(page)).toContainText('Astaghfiru-llāh');
+});
+
+test('un dhikr de la série supprimé : elle s’arrête, l’app revient au dhikr d’avant et le dit', async ({ page }, info) => {
+  await open(page);
+  await page.locator('#dhikr-btn').click();
+  await page.locator('dialog.sheet .dhikr-main', { hasText: 'Astaghfiru-llāh' }).click();
+  await expect(pill(page)).toContainText('Astaghfiru-llāh');
+  await start(page, 'apres-priere');
+  await count(page, info, 3);
+  await deleteDhikr(page, 'Subḥāna-llāh');
+  await expect(page.locator('.toast')).toContainText('Série arrêtée');
+  await expect(pill(page)).toContainText('Astaghfiru-llāh');
+  expect(await series(page)).toBeNull();
+});
+
+test('annuler juste après la fin, même si un dhikr de la série a disparu : jamais un tasbih du dhikr d’avant', async ({ page }, info) => {
+  await open(page);
+  await start(page, 'apres-priere');
+  await count(page, info, 100);
+  await expect(page.locator('.toast')).toContainText('Série terminée');
+  await deleteDhikr(page, 'Al-ḥamdu li-llāh');
+  await page.locator('#undo-btn').click();
+  const t = await totals(page);
+  expect(t['Allāhumma ṣalli ʿalā Muḥammad']).toBe(500);
+  expect(t['Lā ilāha illā-llāhu waḥdahu lā sharīka lah, lahu-l-mulku wa lahu-l-ḥamd, wa huwa ʿalā kulli shayʾin qadīr']).toBe(0);
+});
+
+test('un rebond du doigt juste après le passage à l’étape suivante ne compte pas', async ({ page }) => {
+  await open(page, seededLedger(MAIN), { guardMs: 150 });
+  await start(page, 'apres-priere');
+  const counted = await page.evaluate(() => {
+    const app = (globalThis as unknown as { tasbih: App }).tasbih;
+    const out: boolean[] = [];
+    for (let i = 0; i < 33; i++) out.push(app.tap(100_000 + i * 300));
+    out.push(app.tap(100_000 + 32 * 300 + 50));
+    return out;
+  });
+  expect(counted.slice(0, 33).every(Boolean)).toBe(true);
+  expect(counted[33]).toBe(false);
+  await expect(pill(page)).toContainText('2/4 · Après la prière');
+  await expect(page.locator('#count')).toHaveText('0');
+});
+
+test('commencer une série : le temps passé avant ne compte pas dans le rythme', async ({ page }) => {
+  await open(page);
+  const activeMs = await page.evaluate(() => {
+    const app = (globalThis as unknown as { tasbih: App }).tasbih;
+    app.tap(100_000);
+    app.startSeries('apres-priere');
+    app.tap(108_000);
+    return Object.values(app.ledger.replicas[app.replicaId]!.counters['subhanallah@debut']!.days).map((d) => d[1]);
+  });
+  expect(activeMs).toEqual([0]);
+});
+
+test('les points d’étapes avancent sur place, en douceur (opacité et taille seulement)', async ({ page }, info) => {
+  await open(page);
+  await start(page, 'apres-priere');
+  await page.evaluate(() => {
+    (document.querySelector('#tap .series-steps span:nth-child(2)') as HTMLElement).dataset.probe = 'same';
+  });
+  await count(page, info, 33);
+  const second = page.locator('#tap .series-steps span:nth-child(2)');
+  await expect(second).toHaveClass(/is-now/);
+  await expect(second).toHaveAttribute('data-probe', 'same');
+  await expect(second).toHaveCSS('transition-property', 'opacity, transform');
 });

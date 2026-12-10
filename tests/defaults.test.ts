@@ -72,10 +72,15 @@ describe('dhikr ajoutés par une série', () => {
     expect(liveDhikrs(l)).toHaveLength(1);
   });
 
-  it('laissent l’appelant en créer un nouveau si le modèle a été supprimé', () => {
-    const l = withMain();
-    ensureDefaults(l);
-    deleteDhikr(l, 'iphone', 'allahuakbar', T0 + 1000);
-    expect(ensurePresetDhikr(l, preset('allahuakbar'), 1100)).toBeNull();
+  it('un modèle supprimé revient sous un identifiant prévisible : le même sur deux appareils, donc sans doublon', () => {
+    const phone = withMain();
+    ensureDefaults(phone);
+    deleteDhikr(phone, 'iphone', 'allahuakbar', T0 + 1000);
+    const pc = mergeLedgers(emptyLedger(), phone);
+    expect(ensurePresetDhikr(phone, preset('allahuakbar'), 1100)).toBe('allahuakbar-2');
+    expect(ensurePresetDhikr(pc, preset('allahuakbar'), 1100)).toBe('allahuakbar-2');
+    const merged = mergeLedgers(phone, pc);
+    expect(liveDhikrs(merged).filter((d) => d.tr === 'Allāhu akbar')).toHaveLength(1);
+    expect(merged.dhikrs.allahuakbar!.deleted).toBe(true);
   });
 });

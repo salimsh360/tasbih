@@ -403,11 +403,17 @@ function seriesItem(app: TasbihApp, sd: SeriesDef): HTMLElement {
       ? h(
           'div',
           { class: 'series-actions' },
-          button('Recommencer', start, { id: `series-${sd.key}`, variant: 'ghost' }),
-          button('Arrêter', () => app.stopSeries(), { id: 'series-stop', variant: 'ghost' }),
+          named(button('Recommencer', start, { id: `series-${sd.key}`, variant: 'ghost' }), `Recommencer la série ${sd.name}`),
+          named(button('Arrêter', () => app.stopSeries(), { id: 'series-stop', variant: 'ghost' }), `Arrêter la série ${sd.name}`),
         )
-      : button('Commencer', start, { id: `series-${sd.key}`, variant: 'primary' }),
+      : named(button('Commencer', start, { id: `series-${sd.key}`, variant: 'primary' }), `Commencer la série ${sd.name}`),
   );
+}
+
+/** The same visible word on several buttons: each gets its full name for screen readers. */
+function named(el: HTMLButtonElement, label: string): HTMLButtonElement {
+  el.setAttribute('aria-label', label);
+  return el;
 }
 
 export function openEditor(app: TasbihApp, def: DhikrDef | null, push: boolean): void {
@@ -700,7 +706,7 @@ export function renderProgress(container: HTMLElement, app: TasbihApp, m: Progre
           cols.flatMap((col) => col.map((c) => h('span', { class: 'heat-cell', dataset: { level: String(c.level) }, title: c.level >= 0 ? `${fmtShortDay(c.day)} : ${n(c.n)}` : '' }))),
         ),
       ),
-      h('p', { class: 'small muted' }, `Série actuelle : ${plural(m.streak.current, 'jour', 'jours')} · meilleure : ${plural(m.streak.best, 'jour', 'jours')} · tous dhikr confondus.`),
+      h('p', { class: 'small muted' }, `D’affilée : ${plural(m.streak.current, 'jour', 'jours')} · record : ${plural(m.streak.best, 'jour', 'jours')} · tous dhikr confondus.`),
     ),
   );
 
