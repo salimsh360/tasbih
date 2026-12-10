@@ -1,200 +1,179 @@
-# Tasbih : compteur de dhikr pour iPhone, Android et PC
+<div align="center">
 
-Tasbih est une application web installable (PWA). Elle marche hors ligne, sur iPhone, Android et PC, et elle est faite pour tenir sur de grands objectifs comme **70 000 tasbih et au-delà**.
+<img src="public/icons/icon.svg" alt="" width="88" height="88">
 
-- **Compter sans regarder.** Tout l'écran sous la barre du haut est une zone de comptage. Un tasbih compte dès que le doigt touche l'écran, sans attendre qu'il se relève. Un rebond du doigt ne compte pas deux fois (réglable).
-- **Le chapelet à l'écran.** 33 perles, l'imam et le pompon. Un tour se termine à 33 (ou 99, 100…), avec un signal discret.
-- **Des dhikr prêts.** Taḥmīd (Al-ḥamdu li-llāh), takbīr (Allāhu akbar) et istighfār (Astaghfiru-llāh) sont dans « Mes dhikr » dès le départ, à côté du tien. Un dhikr d'office que tu supprimes ne revient pas.
-- **Un compteur qu'on remet à 0, comme un compteur à la main.** Le grand chiffre, marqué « Séance » (et le chapelet), compte ta séance sur cet appareil : le bouton ↺ en haut le remet à 0 (touche N sur PC). Le total vers 70 000 est dans la carte en dessous : il continue et reste synchronisé. La différence entre les deux, c'est ce que tu avais compté avant ton dernier ↺.
-- **Ne rien perdre.**
-  - Chaque tasbih est enregistré tout de suite, avec une copie de secours.
-  - Le bouton annuler retire le dernier tasbih.
-  - Le total et l'historique restent même après une remise à zéro.
-- **Le même total sur tous tes appareils (iPhone, Android, PC).** La synchronisation passe par un gist secret de ton compte GitHub, par ton compte Claude (version claude.ai), ou par un simple code à copier-coller. Elle n'ajoute jamais deux fois les mêmes tasbih.
-- **Un assistant de plan.** Il calcule tout sur l'appareil, sans IA externe et sans réseau :
-  - la part du jour pour finir à la date choisie, et le temps que cela prend à ton rythme réel ;
-  - la date de fin prévue avec ta moyenne récente ;
-  - ta série de jours ;
-  - le meilleur créneau de ta journée.
-- **Confort.**
-  - Mode concentration : écran noir, seul le compteur reste.
-  - Thème sombre en noir pur, qui économise l'écran OLED.
-  - Chiffres latins ou arabes, police arabe Amiri intégrée.
-  - Son de perle optionnel ; vibration sur Android, et sur iPhone quand iOS le permet.
-  - Écran gardé allumé pendant le dhikr.
-  - Le geste du misbaha : à chaque tasbih, une perle glisse le long du fil jusqu'à sa place et vient taper la précédente ; les chiffres roulent comme un compteur mécanique, même en rafale ; en fin de tour, une onde de lumière remonte jusqu'à l'imam. Le chapelet se forme perle après perle à l'ouverture ; étincelles aux paliers, confettis à l'objectif. Tout s'arrête si « Réduire les animations » est activé sur l'appareil.
-  - Raccourcis clavier et pédale USB sur PC.
+# Tasbih
 
-## 70 000 tasbih, c'est réaliste ?
+**Compteur de dhikr hors ligne pour iPhone, Android et PC.**<br>
+Pensé pour les grands objectifs, comme 70 000 tasbih et au-delà. Sans compte, sans publicité.
 
-Oui. À 30 à 60 tasbih par minute, 70 000 représentent **environ 19 à 39 heures** de dhikr au total. Par exemple, 1 000 par jour pendant 70 jours, soit 17 à 33 minutes par jour.
+[![Publication](https://github.com/salimsh360/tasbih/actions/workflows/pages.yml/badge.svg)](https://github.com/salimsh360/tasbih/actions/workflows/pages.yml)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-0b7a6a)](LICENSE)
+![Hors ligne](https://img.shields.io/badge/hors%20ligne-oui-0b7a6a)
 
-Le plus dur est de ne pas perdre le compte, et c'est le rôle de l'app. Elle ajuste la part de chaque jour si tu prends de l'avance ou du retard.
+**[Ouvrir Tasbih](https://salimsh360.github.io/tasbih/)** · [Installer](#installation) · [Documentation technique](docs/architecture.md) · [Contribuer](CONTRIBUTING.md)
 
-## Utiliser l'app
+<img src="public/screenshots/compteur-clair.jpg" alt="Le compteur et son chapelet, thème clair" width="27%">&nbsp;&nbsp;
+<img src="public/screenshots/compteur-sombre.jpg" alt="Le compteur en thème sombre" width="27%">&nbsp;&nbsp;
+<img src="public/screenshots/progres.jpg" alt="Les progrès vers l'objectif" width="27%">
 
-### Sur iPhone (Safari)
+<img src="docs/images/pc.jpg" alt="Tasbih sur PC, avec le panneau des progrès" width="84%">
+
+</div>
+
+## Sommaire
+
+- [Points forts](#points-forts)
+- [Fonctionnalités](#fonctionnalités)
+- [Installation](#installation)
+- [Questions fréquentes](#questions-fréquentes)
+- [Limites connues](#limites-connues)
+- [Développement](#développement)
+- [Feuille de route](#feuille-de-route)
+- [Licence](#licence)
+
+## Points forts
+
+- **Ne jamais perdre le compte.** Chaque tasbih est enregistré tout de suite, avec une copie de secours. Une mise à jour ou une coupure n'en perd aucun.
+- **Un plan pour les grands objectifs.** La part du jour pour finir à la date choisie, le temps que ça prend à ton rythme réel, la date de fin prévue.
+- **Le même total sur tous tes appareils**, sans serveur : la synchronisation passe par ton propre compte, et ne compte jamais deux fois le même tasbih.
+- **Rien à installer depuis un magasin d'apps**, et rien ne part chez un tiers sans ton accord : ni compte, ni publicité, ni mesure d'audience.
+
+## Fonctionnalités
+
+### Compter
+
+- Tout l'écran sous la barre du haut compte, dès que le doigt touche. Un rebond du doigt ne compte pas deux fois (réglable).
+- Un chapelet de 33 perles à l'écran, avec l'imam et le pompon. Un tour se termine à 33, 99 ou 100, avec un signal discret.
+- Le grand chiffre est le **compteur de séance** : ↺ le remet à 0, comme un compteur à la main. Le **total** vers l'objectif continue, lui, et reste synchronisé.
+- Annuler le dernier tasbih, à tout moment.
+- Des dhikr prêts (taḥmīd, takbīr, istighfār, et une douzaine de modèles), ou le tien, en arabe, translittération et traduction.
+
+### Séries
+
+Dans **Mes dhikr › Séries**, l'app enchaîne les dhikr toute seule :
+
+| Série | Étapes |
+|---|---|
+| Après la prière | 33 Subḥāna-llāh, 33 Al-ḥamdu li-llāh, 33 Allāhu akbar, puis 1 « Lā ilāha illā-llāhu waḥdahu… » (100) |
+| Avant de dormir | 33 Subḥāna-llāh, 33 Al-ḥamdu li-llāh, 34 Allāhu akbar (100) |
+
+- Le passage au dhikr suivant se sent sans regarder : vibration et son plus marqués.
+- Chaque tasbih compte dans le total de son propre dhikr.
+- Annuler au début d'une étape revient à la précédente ; ↺ recommence la série ; choisir un autre dhikr l'arrête.
+
+### Objectif et plan
+
+- Un objectif (1 000, 70 000, 100 000…), avec une date de fin, une part fixe par jour, ou à ton rythme.
+- La part du jour, ajustée si tu prends de l'avance ou du retard, et le temps qu'elle demande à ton rythme mesuré.
+- Des statistiques : les 7 derniers jours, la carte des dernières semaines, ta série de jours, ton meilleur créneau.
+
+### Confort
+
+- Mode concentration : écran noir, seul le compteur reste.
+- Thème sombre en noir pur, qui économise les écrans OLED.
+- Chiffres latins ou arabes, police arabe Amiri intégrée.
+- Vibration (Android, et iPhone quand iOS le permet), son de perle optionnel, écran gardé allumé pendant le dhikr.
+- Des animations soignées : la perle glisse jusqu'à sa place, les chiffres roulent comme un compteur mécanique. Elles s'arrêtent si l'appareil demande moins d'animations.
+- Sur PC : clavier et pédale USB.
+
+### Synchronisation et sauvegarde
+
+Au choix, dans **Réglages › Synchroniser mes appareils** et **Sauvegarde** :
+
+- un **gist GitHub secret**, sur ton compte ;
+- ton **compte Claude**, pour la version claude.ai ;
+- un **code** à copier-coller, ou un **fichier** de sauvegarde, sans aucun compte.
+
+La fusion ne perd et ne double aucun tasbih, même après avoir compté hors ligne sur deux appareils. Le détail est dans [docs/architecture.md](docs/architecture.md#données--un-journal-crdt).
+
+## Installation
+
+Tasbih est une application web installable (PWA) : on l'installe depuis le navigateur, sans App Store ni Play Store. Elle marche ensuite hors ligne et se met à jour toute seule.
+
+### iPhone (Safari)
 
 1. Ouvre **https://salimsh360.github.io/tasbih/** dans **Safari**.
 2. Touche **Partager**, puis **Sur l'écran d'accueil**, puis **Ajouter**.
-3. Ouvre ensuite Tasbih **depuis son icône**. L'app est alors en plein écran et marche hors ligne. Surtout, iOS y garde tes données durablement.
+3. Ouvre Tasbih **depuis son icône** : plein écran, hors ligne, et iOS garde tes données durablement.
 
-> Une page web ouverte seulement dans Safari peut perdre ses données si tu ne l'ouvres pas pendant quelques jours. C'est une règle de Safari. Installe l'app sur l'écran d'accueil, ou active la synchronisation : l'app te prévient si tes données ne sont pas gardées durablement.
+> Une page ouverte seulement dans Safari peut perdre ses données si tu ne l'ouvres pas pendant quelques jours (règle de Safari). Installe l'app sur l'écran d'accueil, ou active la synchronisation : l'app te prévient si tes données ne sont pas gardées durablement.
 
-Astuce : glisse l'icône dans le Dock pour l'avoir toujours sous le pouce.
-
-### Sur Android (Chrome)
-
-L'app installée depuis Chrome est la version Android : icône dans le tiroir d'applications, plein écran, hors ligne, vibration à chaque tasbih, mises à jour automatiques. Pas de Play Store ni de fichier à télécharger.
+### Android (Chrome)
 
 1. Ouvre **https://salimsh360.github.io/tasbih/** dans **Chrome**.
-2. Touche **Installer** sur la carte « Installer Tasbih » en bas de l'écran. Sinon : menu **⋮** › **Installer l'application** (ou « Ajouter à l'écran d'accueil »). Le même bouton est dans **Réglages › Installer l'application**.
-3. Ouvre Tasbih depuis son icône. Un **appui long sur l'icône** ouvre directement **Progrès** ou **Mes dhikr**.
+2. Touche **Installer** sur la carte « Installer Tasbih » en bas de l'écran, ou menu **⋮** › **Installer l'application**.
+3. Ouvre Tasbih depuis son icône. Un appui long sur l'icône ouvre directement **Progrès** ou **Mes dhikr**.
 
-Samsung Internet : menu ☰ › « Ajouter la page à » › « Écran d'accueil ».
+Avec Samsung Internet : menu ☰ › « Ajouter la page à » › « Écran d'accueil ».
 
-### Sur PC (Chrome ou Edge)
+### PC (Chrome ou Edge)
 
 1. Ouvre **https://salimsh360.github.io/tasbih/**.
-2. Clique sur l'icône d'installation à droite de la barre d'adresse, ou sur menu › « Installer Tasbih ».
-3. L'app s'ouvre dans sa propre fenêtre. Épingle-la à la barre des tâches.
+2. Clique sur l'icône d'installation dans la barre d'adresse, ou menu › « Installer Tasbih ».
+3. L'app s'ouvre dans sa propre fenêtre ; épingle-la à la barre des tâches.
 
 | Raccourci | Action |
 |---|---|
 | Espace, Entrée, ↑, →, + | compter |
 | Retour arrière, Suppr, ↓, ←, −, Ctrl+Z | annuler le dernier |
-| F, puis Échap | entrer dans le mode concentration, puis en sortir |
 | N | remettre le compteur à 0 (le total continue) |
+| F, puis Échap | entrer dans le mode concentration, puis en sortir |
 | 1 … 9 | choisir le dhikr à cette place dans « Mes dhikr » |
 | P | ouvrir les progrès |
-| D | ouvrir mes dhikr |
+| D | ouvrir « Mes dhikr » |
 
 Une pédale USB ou une télécommande de présentation qui envoie Espace ou → compte aussi.
 
-### Quelle version ?
+## Questions fréquentes
 
-Le numéro de version est dans **Réglages › À propos**, par exemple « Version 1.12 du 4 déc. 2026 (a1b2c3d) ». Il augmente à chaque mise à jour.
+**70 000 tasbih, c'est réaliste ?**
+Oui. À 30 à 60 tasbih par minute, 70 000 représentent environ 19 à 39 heures au total : par exemple 1 000 par jour pendant 70 jours, soit 17 à 33 minutes par jour. Le plus dur est de ne pas perdre le compte, et c'est le rôle de l'app.
 
-Les mises à jour s'installent seules, sans rien faire :
+**Comment savoir quelle version j'ai ?**
+Dans **Réglages › À propos**, par exemple « Version 1.26 du 10 déc. 2026 (a1b2c3d) ». Les mises à jour s'installent seules : l'app vérifie à chaque ouverture et à chaque retour au premier plan, puis démarre sur la nouvelle version au moment où ça ne dérange pas.
 
-- l'app vérifie s'il y a du nouveau à chaque ouverture et à chaque retour au premier plan ;
-- si la nouvelle version arrive juste après l'ouverture, avant le premier tasbih, l'app redémarre aussitôt dessus ;
-- sinon elle l'annonce (« Nouvelle version … prête ») et démarre dessus au prochain retour dans l'app ;
-- au premier lancement d'une nouvelle version, elle affiche « Tasbih est à jour : version … ».
+**Je change de téléphone, je perds tout ?**
+Non, si la synchronisation est active ou si tu as une sauvegarde : sur le nouvel appareil, connecte la même synchronisation, ou fusionne ton code ou ton fichier.
 
-Tes compteurs sont enregistrés à chaque tasbih : une mise à jour n'en perd aucun.
+**Pourquoi pas dans l'App Store ou le Play Store ?**
+Une app web installable suffit ici : une seule base de code pour iPhone, Android et PC, des mises à jour immédiates pour tout le monde, et aucun intermédiaire.
 
-> Une app installée avant la version 1.12 ne connaît pas encore ce démarrage automatique. Pour l'amener à jour une première fois, ferme-la complètement (sur iPhone, balaye-la vers le haut dans le sélecteur d'apps), puis rouvre-la, deux fois si besoin. Ensuite tout est automatique.
+**Existe-t-il une version claude.ai ?**
+Oui : le même code se construit aussi en une seule page pour claude.ai (`npm run build`). Ouverte avec le même compte Claude sur le téléphone et sur le PC, elle synchronise les compteurs toute seule. Elle a besoin d'internet ; pour compter hors ligne, préfère la version installée.
 
-### Partager l'app
-
-Envoie simplement le lien **https://salimsh360.github.io/tasbih/**. Dans l'app, **Réglages › Partager › Partager Tasbih** ouvre la feuille de partage du téléphone, sur iPhone comme sur Android (Messages, WhatsApp…) ; sur PC, le lien est copié.
-
-Chacun a ses propres compteurs, sur son propre appareil : seul le lien est partagé, jamais tes tasbih.
-
-### Version claude.ai (sans installation)
-
-La même app existe en **page claude.ai**, un seul fichier construit par `npm run build`. Ouvre cette page avec le même compte Claude sur ton téléphone (app Claude ou navigateur) et sur le PC. Les comptes s'y synchronisent tout seuls.
-
-Elle a besoin d'internet. Pour compter hors ligne, utilise la version installée.
-
-Ce qu'il faut savoir sur cette version :
-
-- claude.ai ne garde rien sur l'appareil. À l'ouverture, l'app attend donc les compteurs de ton compte, au plus 10 secondes, avant de proposer l'accueil. Elle ne crée pas de deuxième copie de ton dhikr.
-- Chaque visite où tu comptes laisse un petit document dans ton compte. L'app range seule les anciens documents (plus de 24 h et déjà repris), mais l'historique grossit un peu à chaque visite. Elle te prévient au-delà de 180 Ko.
-- Pour un usage quotidien sur des mois, préfère la version installée. Tu y passes tes compteurs avec **Sauvegarde › Copier mon code**, puis « Fusionner ce code » sur la version installée.
-
-## Synchroniser tes appareils
-
-Au choix, dans **Réglages › Synchroniser mes appareils** :
-
-1. **GitHub (recommandé avec la version installée)**
-   - Crée un jeton GitHub « classic » avec **uniquement** la case `gist` cochée. Le lien est dans l'app.
-   - Colle-le dans l'app, puis fais la même chose sur l'autre appareil.
-   - L'app crée un **gist secret** « Tasbih — synchronisation », avec un fichier par appareil.
-   - Rythme : à l'ouverture, au retour au premier plan, toutes les 45 s pendant le dhikr, et à la fermeture.
-   - Le jeton reste sur l'appareil. « Déconnecter cet appareil » l'efface pour de bon, même si un envoi était en cours.
-   - Si GitHub demande d'attendre (limite d'appels), l'app attend le temps indiqué, puis réessaie seule. En cas d'erreur de GitHub, l'attente double à chaque échec (30 s, 1 min, 2 min… jusqu'à 15 min). Tes tasbih restent sur l'appareil en attendant.
-   - Si le jeton est refusé (expiré ou révoqué), l'app arrête d'essayer et te le dit. Touche « Synchroniser maintenant » ou reconnecte-toi avec un nouveau jeton.
-   - Deux appareils connectés pour la première fois au même moment peuvent créer deux gists. Ils se retrouvent seuls dans le plus ancien, sans perte.
-2. **Code de transfert (sans compte)**
-   - Dans **Sauvegarde**, touche « Copier mon code » sur un appareil.
-   - Colle ce code sur l'autre appareil, puis touche « Fusionner ce code ».
-   - Tu peux fusionner plusieurs fois le même code sans rien compter en double.
-3. **Fichier de sauvegarde**
-   - Touche « Exporter une sauvegarde » pour créer un fichier `.json`. Sur iPhone, il passe par Enregistrer dans Fichiers ou AirDrop.
-   - Sur l'autre appareil, touche « Importer un fichier ».
-
-### Pourquoi on ne compte jamais en double
-
-Chaque appareil tient **son propre compteur** pour chaque dhikr et chaque jour. Le total est la somme des compteurs des appareils.
-
-Quand deux appareils se rencontrent, on garde pour chacun la version la plus récente. Il n'y a jamais d'addition aveugle. Un même code ou un même fichier fusionné deux fois ne change donc rien.
-
-Une annulation est enregistrée comme un retrait, pas comme une suppression. C'est le principe des CRDT : ça marche hors ligne et dans n'importe quel ordre.
-
-Les autres cas :
-
-- **Remise à zéro.** Elle vaut pour tous les appareils, même si l'un d'eux modifie le dhikr au même moment. Deux remises à zéro faites en même temps sur deux appareils n'en font qu'une.
-- **Corriger le total.** La correction la plus récente remplace la précédente. Les tasbih faits après elle, sur n'importe quel appareil, s'y ajoutent normalement.
-- **Le grand chiffre (compteur de séance).** Il reste propre à chaque appareil et n'est pas synchronisé : c'est le total, affiché en dessous, qui l'est.
-- **Deux fenêtres de l'app sur le même PC.** Chacune compte sous son propre identifiant d'appareil, donc rien ne s'écrase.
-
-## Architecture
-
-- **Application web installable (PWA)**, une seule base de code pour iPhone, Android et PC : installation sans App Store ni Play Store, fonctionnement hors ligne. Un tasbih coûte moins d'une milliseconde de calcul : une app native n'apporterait rien ici.
-- **TypeScript sans framework**, construit avec Vite : un seul écran principal, environ 100 Ko de JavaScript (36 Ko compressés), démarrage instantané.
-- **Données** : un journal CRDT dans `localStorage`, écrit à chaque tasbih, avec une copie de secours et une récupération automatique. L'app demande aussi `navigator.storage.persist()`.
-- **Aucun serveur** : la synchronisation passe par un gist secret GitHub ou par claude.ai. Rien à héberger, et aucune donnée chez un tiers sans l'accord de l'utilisateur.
-- **Sécurité** : CSP stricte et Trusted Types. Aucun script ni style en ligne, aucun autre domaine que l'API GitHub (quand la synchronisation est activée), ni police ni mesure d'audience externes.
-
-### Organisation du code
-
-| Dossier ou fichier | Rôle |
-|---|---|
-| `src/core/` | Logique métier en **fonctions pures**, testées : journal CRDT et fusion, plan, statistiques, phrases de l'assistant, dates. La date du jour est toujours passée en paramètre. |
-| `src/platform/` | Le navigateur : stockage, retours (vibration, son, écran allumé), synchronisation GitHub et claude.ai, codes de transfert, service worker. |
-| `src/ui/` | Le DOM : petit assistant `h()`, l'anneau SVG, les panneaux et les vues. |
-| `src/app.ts` | L'application : l'état et les événements (toucher, clavier, retour au premier plan). |
-| `tests/` | Tests unitaires (Vitest). |
-| `e2e/` | Tests de bout en bout (Playwright) : iPhone (440 × 956), PC, et Android (Pixel 7 et petit écran de 360 px, `e2e/android.spec.ts`). En CI, l'iPhone est aussi testé avec **WebKit**, le moteur de Safari. |
-| `scripts/` | Vérification, version claude.ai et génération des icônes. |
-
-### Commandes
-
-Il faut Node 22.12 ou plus récent (voir `.nvmrc`).
-
-```bash
-npm ci
-npm start                      # développement : http://localhost:5173
-npm run verify                 # vérification complète : types, unitaires, construction, bout en bout
-node scripts/verify.mjs --fast # types et unitaires seulement
-npm run build                  # dist/ (site) et dist-artifact/index.html (version claude.ai)
-npm run icons                  # régénère les icônes et les écrans de lancement
-node scripts/screenshots.mjs   # captures de la fenêtre d'installation Android (après npm run build)
-```
-
-L'app est publiée sur **GitHub Pages** : https://salimsh360.github.io/tasbih/. Le workflow `.github/workflows/pages.yml` construit `dist/` et le publie à chaque envoi sur `main`, après la vérification complète.
-
-Pour héberger l'app ailleurs, copie `dist/` sur n'importe quel hébergement statique en **HTTPS** (Cloudflare Pages, Netlify…). Le HTTPS est obligatoire pour l'installation et le mode hors ligne. Toutes les adresses sont relatives, donc un sous-dossier fonctionne.
-
-La CI (`.github/workflows/ci.yml`) lance `scripts/verify.mjs` à chaque envoi, avec Chromium et WebKit.
+**Comment partager l'app ?**
+Envoie le lien https://salimsh360.github.io/tasbih/, ou utilise **Réglages › Partager** (feuille de partage du téléphone, ou lien copié sur PC). Seul le lien est partagé, jamais tes compteurs.
 
 ## Limites connues
 
-- **Vibration sur iPhone.** Safari n'a pas d'API de vibration. L'app utilise l'interrupteur natif d'iOS, que ton propre toucher bascule, et iOS joue alors son retour haptique.
-  - Cela marche selon les versions d'iOS : les rapports publics parlent de 17.4 à 26.4.
-  - Ce n'est pas garanti, et Apple peut le retirer.
-  - Si iOS l'ignore, rien ne casse : l'anneau, le compteur et le son restent.
-- **Pas de test sur un vrai iPhone.**
-  - Les tests tournent dans un iPhone émulé : Chromium ici, plus WebKit en CI. C'est proche de Safari, mais ce n'est pas iOS.
-  - Restent à vérifier sur l'appareil : le retour haptique, l'écran de lancement et la couleur de la barre d'état sous iOS 26.
-- **Écran allumé.** Sur iPhone, il faut iOS 18.4 ou plus récent, avec l'app installée sur l'écran d'accueil. Avant, Safari ignorait la demande dans les apps installées.
-- **Synchronisation GitHub.** Un gist secret n'apparaît nulle part publiquement. Il reste lisible par quelqu'un qui connaîtrait son adresse, et il ne contient que tes compteurs.
-  - Un appareil resté ouvert sur un gist en double ne rejoint le bon gist qu'à sa prochaine ouverture. Rien n'est perdu, la mise en commun attend juste ce moment.
-- **Version claude.ai.** Elle ne garde rien sur l'appareil. Chaque visite où tu comptes ajoute un document à ton compte, et l'historique grossit un peu à chaque fois. Pour un usage de tous les jours, préfère la version installée (voir plus haut).
+- **Vibration sur iPhone** : Safari n'a pas d'API de vibration. L'app utilise un retour haptique d'iOS qui marche selon les versions (rapports publics : iOS 17.4 à 26.4). S'il manque, le son et l'écran restent.
+- **Écran allumé sur iPhone** : il faut iOS 18.4 ou plus récent, avec l'app installée sur l'écran d'accueil.
+- **Tests** : les tests tournent sur des appareils émulés (Chromium, et WebKit en CI), pas sur un vrai iPhone.
+- **Version claude.ai** : elle ne garde rien sur l'appareil et a besoin d'internet. Pour un usage quotidien, préfère la version installée.
+
+## Développement
+
+TypeScript sans framework, Vite, Vitest et Playwright. Aucune dépendance d'exécution, aucun serveur.
+
+```bash
+npm ci
+npm start          # http://localhost:5173
+npm run verify     # types, tests unitaires, construction, tests de bout en bout
+```
+
+- [docs/architecture.md](docs/architecture.md) : organisation du code, journal CRDT, synchronisation, hors ligne, sécurité.
+- [CONTRIBUTING.md](CONTRIBUTING.md) : commandes, règles du code, tests, comment proposer un changement.
+
+L'app est publiée sur GitHub Pages à chaque envoi sur `main`, après la vérification complète (Chromium et WebKit).
+
+## Feuille de route
+
+- [x] Séries « Après la prière » et « Avant de dormir »
+- [ ] Rappel quotidien par le calendrier du téléphone (à l'essai)
+- Pas prévu pour l'instant : le dhikr à plusieurs et la montre ou les widgets. Ils demanderaient un serveur ou une app native.
 
 ## Licence
 
-- Code : MIT (`LICENSE`).
+- Code : [MIT](LICENSE).
 - Police Amiri : SIL Open Font License 1.1 (`public/fonts/OFL-Amiri.txt`).

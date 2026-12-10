@@ -2,10 +2,12 @@
 /**
  * Pictures shown by Android (Chrome) in the install dialog, from the built site:
  *   npm run build && node scripts/screenshots.mjs
- * Three phone screenshots, 1080 × 2160, in public/screenshots/ (see the manifest).
+ * Three phone screenshots, 1080 × 2160, in public/screenshots/ (see the manifest), and one
+ * PC screenshot for the README, 1280 × 800, in docs/images/pc.jpg.
  * Uses the browser installed for the end-to-end tests (Playwright).
  */
 import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 
@@ -13,6 +15,7 @@ const root = join(import.meta.dirname, '..');
 const PORT = 4330;
 const URL = `http://localhost:${PORT}/`;
 const OUT = join(root, 'public', 'screenshots');
+const PC_OUT = join(root, 'docs', 'images');
 const UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
 /** Seven days of dhikr and an ongoing goal of 70 000, as someone halfway through. */
@@ -43,8 +46,11 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
   const browser = await chromium.launch();
-  const shoot = async (scheme, name, after) => {
-    const ctx = await browser.newContext({ viewport: { width: 360, height: 720 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: UA, locale: 'fr-FR', timezoneId: 'UTC', colorScheme: scheme, serviceWorkers: 'block', reducedMotion: 'reduce' });
+  const common = { locale: 'fr-FR', timezoneId: 'UTC', serviceWorkers: 'block', reducedMotion: 'reduce' };
+  const phone = { viewport: { width: 360, height: 720 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: UA };
+  const pc = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
+  const shoot = async (scheme, name, after, desktop = false) => {
+    const ctx = await browser.newContext({ ...common, ...(desktop ? pc : phone), colorScheme: scheme });
     const page = await ctx.newPage();
     await page.clock.install({ time: new Date('2026-12-04T19:30:00+01:00') });
     await page.addInitScript(([l]) => {
@@ -58,7 +64,7 @@ try {
     await page.waitForFunction(() => 'tasbih' in globalThis);
     await page.clock.runFor(6000);
     if (after) await after(page);
-    await page.screenshot({ path: join(OUT, `${name}.jpg`), type: 'jpeg', quality: 82 });
+    await page.screenshot({ path: join(desktop ? PC_OUT : OUT, `${name}.jpg`), type: 'jpeg', quality: 82 });
     await ctx.close();
   };
   await shoot('light', 'compteur-clair');
@@ -67,8 +73,10 @@ try {
     await page.locator('#stats-btn').click();
     await page.locator('dialog.sheet .stat').first().waitFor();
   });
+  mkdirSync(PC_OUT, { recursive: true });
+  await shoot('light', 'pc', null, true);
   await browser.close();
-  console.log(`Captures écrites dans ${OUT}`);
+  console.log(`Captures écrites dans ${OUT} et ${PC_OUT}`);
 } finally {
   server.kill();
 }

@@ -169,6 +169,10 @@ describe('typographie française', () => {
     expect(frenchSpacing('70 000 tasbih en 100 jours')).toBe('70\u202f000 tasbih en 100 jours');
     expect(frenchSpacing('tour 1 · 21/33 · 12 345 678')).toBe('tour 1 · 21/33 · 12\u202f345\u202f678');
   });
+  it('« 44 % » ne se coupe pas entre le nombre et le signe %', () => {
+    expect(frenchSpacing('Ton moment le plus régulier : 5 h – 8 h (44 % de tes tasbih).')).toBe(`Ton moment le plus régulier${NB}: 5 h – 8 h (44\u202f% de tes tasbih).`);
+    expect(frenchSpacing('46,2 %')).toBe('46,2\u202f%');
+  });
   it('ne touche à rien d’autre, et une deuxième fois ne change rien', () => {
     expect(frenchSpacing('https://salimsh360.github.io/tasbih/ · 12/33')).toBe('https://salimsh360.github.io/tasbih/ · 12/33');
     const once = frenchSpacing('« A » : B ?');

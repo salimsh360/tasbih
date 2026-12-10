@@ -8,7 +8,9 @@ on:
     # Documentation only: nothing to publish (users would get a new version that changes nothing).
     paths-ignore:
       - 'README.md'
+      - 'CONTRIBUTING.md'
       - 'LICENSE'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:
